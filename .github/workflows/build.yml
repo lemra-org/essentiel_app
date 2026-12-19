@@ -23,7 +23,7 @@ jobs:
           channel=`echo $full_version | awk -F '-' '{print $2}'`
           echo "version=${version}" >> $GITHUB_OUTPUT
           echo "channel=${channel}" >> $GITHUB_OUTPUT
-      - uses: subosito/flutter-action@v2.23.0
+      - uses: subosito/flutter-action@v2.24.0
         with:
           flutter-version: ${{ steps.get_flutter_version.outputs.version }}
           channel: ${{ steps.get_flutter_version.outputs.channel }}
@@ -49,7 +49,7 @@ jobs:
           channel=`echo $full_version | awk -F '-' '{print $2}'`
           echo "version=${version}" >> $GITHUB_OUTPUT
           echo "channel=${channel}" >> $GITHUB_OUTPUT
-      - uses: subosito/flutter-action@v2.23.0
+      - uses: subosito/flutter-action@v2.24.0
         with:
           flutter-version: ${{ steps.get_flutter_version.outputs.version }}
           channel: ${{ steps.get_flutter_version.outputs.channel }}
@@ -89,7 +89,7 @@ jobs:
           channel=`echo $full_version | awk -F '-' '{print $2}'`
           echo "version=${version}" >> $GITHUB_OUTPUT
           echo "channel=${channel}" >> $GITHUB_OUTPUT
-      - uses: subosito/flutter-action@v2.23.0
+      - uses: subosito/flutter-action@v2.24.0
         with:
           flutter-version: ${{ steps.get_flutter_version.outputs.version }}
           channel: ${{ steps.get_flutter_version.outputs.channel }}
@@ -162,7 +162,7 @@ jobs:
           channel=`echo $full_version | awk -F '-' '{print $2}'`
           echo "version=${version}" >> $GITHUB_OUTPUT
           echo "channel=${channel}" >> $GITHUB_OUTPUT
-      - uses: subosito/flutter-action@v2.23.0
+      - uses: subosito/flutter-action@v2.24.0
         with:
           flutter-version: ${{ steps.get_flutter_version.outputs.version }}
           channel: ${{ steps.get_flutter_version.outputs.channel }}

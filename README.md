@@ -104,6 +104,12 @@ flutter run --dart-define BACKEND_API_URL=http://10.0.2.2:8080
 flutter run [-t lib/environments/<mon_environnement.dart>]
 ```
 
+### APK de debug
+
+La CI construit un APK de debug pour chaque PR et chaque push sur `main`. Il s'installe sous le nom « Essentiel (debug) » (`lemrapp.essentiel.debug`), à côté de l'application publiée, et un APK de debug plus récent le met à jour. Android refuse la mise à jour si le code de version est inférieur (par exemple une branche en retard sur `main`) : désinstaller alors la version de debug.
+
+Les anciens APK de debug utilisaient le nom `lemrapp.essentiel` : s'il en reste un sur le téléphone, le désinstaller avant d'installer l'application publiée.
+
 ### Compiler avec Docker
 
 Le `Dockerfile` à la racine compile les trois parties du projet, sans SDK installé sur la machine :

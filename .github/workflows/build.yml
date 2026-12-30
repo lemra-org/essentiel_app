@@ -15,7 +15,7 @@ jobs:
     name: Validate dependencies
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - id: get_flutter_version
         run: |
           full_version=`grep flutter .tool-versions | awk '{print $2}'`
@@ -41,7 +41,7 @@ jobs:
     name: Run Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - id: get_flutter_version
         run: |
           full_version=`grep flutter .tool-versions | awk '{print $2}'`
@@ -69,7 +69,7 @@ jobs:
       # Never sign code from forks. Dependabot PRs receive no secrets
       CAN_SIGN: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && secrets.RELEASE_KEYSTORE != '' && secrets.KEYSTORE_PASSWORD != '' }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -149,7 +149,7 @@ jobs:
     runs-on: macos-latest
     if: false
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - id: get_flutter_version

@@ -114,12 +114,6 @@ jobs:
           keyPassword=${{ secrets.KEYSTORE_PASSWORD }}
           EOF
 
-      - name: Setup production environment
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        run: echo "${PROD_DART}" > lib/environments/prod.dart
-        env:
-          PROD_DART: ${{ secrets.PROD_DART }}
-
       - name: Build production APK
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         run: flutter build apk --release -t lib/environments/prod.dart

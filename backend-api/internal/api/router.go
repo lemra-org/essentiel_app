@@ -23,8 +23,9 @@ func NewRouter(sheetsClient sheets.Fetcher, cache *cache.Cache) *Router {
 	}
 
 	// Register API endpoints
-	r.mux.HandleFunc("/api/categories", GetCategories(sheetsClient, cache))
-	r.mux.HandleFunc("/api/questions", GetQuestions(sheetsClient, cache))
+	source := newSnapshotSource(sheetsClient, cache)
+	r.mux.HandleFunc("/api/categories", GetCategories(source))
+	r.mux.HandleFunc("/api/questions", GetQuestions(source))
 
 	// Register health check endpoints
 	r.mux.HandleFunc("/healthz", Healthz())

@@ -1,0 +1,121 @@
+# Project tasks: run `mise tasks` to list them, `mise run <task>` to run one.
+# Flutter is pinned in .tool-versions, which CI also reads.
+# Secrets belong in mise.local.toml (git-ignored), never here.
+
+[tools]
+go = "1.26"
+java = "temurin-17"
+
+# --- Flutter app -------------------------------------------------------------
+
+[tasks.deps]
+description = "Fetch Flutter dependencies"
+run = "flutter pub get"
+
+[tasks.analyze]
+description = "Analyze the Dart code (fails on errors only)"
+depends = ["deps"]
+# The codebase has existing warnings and infos: they are listed but not fatal
+run = "flutter analyze --no-fatal-infos --no-fatal-warnings"
+
+[tasks."deps:validate"]
+description = "Check for unused or missing Dart dependencies"
+depends = ["deps"]
+run = "flutter pub run dependency_validator"
+
+[tasks.test]
+description = "Run Flutter tests"
+depends = ["deps"]
+run = "flutter test"
+
+[tasks.run]
+description = "Run the app on a device or emulator (BUILD_ENV=dev|prod, default dev)"
+depends = ["deps"]
+raw = true # keeps hot reload keys working
+run = 'flutter run -t "lib/environments/${BUILD_ENV:-dev}.dart"'
+
+[tasks."build:apk"]
+description = "Build the Android APK (BUILD_ENV=dev|prod, default prod)"
+depends = ["deps"]
+run = '''
+# Never sign a non-prod build with the release key
+[ "${BUILD_ENV:-prod}" = prod ] || export DEBUG=true
+flutter build apk --release -t "lib/environments/${BUILD_ENV:-prod}.dart"
+'''
+
+[tasks."build:aab"]
+description = "Build the Android App Bundle (BUILD_ENV=dev|prod, default prod)"
+depends = ["deps"]
+run = '''
+# Never sign a non-prod build with the release key
+[ "${BUILD_ENV:-prod}" = prod ] || export DEBUG=true
+flutter build appbundle --release -t "lib/environments/${BUILD_ENV:-prod}.dart"
+'''
+
+[tasks."build:web"]
+description = "Build the web app (BUILD_ENV=dev|prod, default prod)"
+depends = ["deps"]
+run = 'flutter build web --release -t "lib/environments/web_${BUILD_ENV:-prod}.dart"'
+
+# --- Backend API -------------------------------------------------------------
+
+[tasks."backend:run"]
+description = "Run the backend API locally (needs GOOGLE_* variables)"
+dir = "{{config_root}}/backend-api"
+run = "go run ./cmd/server"
+
+[tasks."backend:test"]
+description = "Run backend tests and vet"
+dir = "{{config_root}}/backend-api"
+run = ["go test -cover ./...", "go vet ./..."]
+
+[tasks."backend:build"]
+description = "Build the backend binary"
+dir = "{{config_root}}/backend-api"
+run = "go build -o server ./cmd/server"
+
+# --- Everything --------------------------------------------------------------
+
+[tasks.check]
+description = "Analyze, validate dependencies and run all tests"
+depends = ["analyze", "deps:validate", "test", "backend:test"]
+
+# --- Docker ------------------------------------------------------------------
+
+[tasks."docker:web"]
+description = "Build the web image"
+run = "docker build -t essentiel-frontend ."
+
+[tasks."docker:backend"]
+description = "Build the backend image"
+run = "docker build --target backend -t essentiel-backend-api ."
+
+[tasks."docker:android"]
+description = "Build debug-signed APK and AAB into ./dist, for testing (BUILD_ENV=dev|prod)"
+run = 'docker build --platform linux/amd64 --target android --build-arg BUILD_ENV="${BUILD_ENV:-prod}" --output type=local,dest=dist .'
+
+[tasks."docker:android:release"]
+description = "Release-signed prod APK and AAB into ./dist (needs KEYSTORE_FILE and KEYSTORE_PASSWORD)"
+run = '''
+: "${KEYSTORE_FILE:?path to the release keystore}"
+: "${KEYSTORE_PASSWORD:?keystore password}"
+docker build --platform linux/amd64 --target android \
+  --build-arg SIGNING=release \
+  --build-arg BUILD_ID="$(date +%s)" \
+  --secret id=keystore,src="$KEYSTORE_FILE" \
+  --secret id=keystore_password,env=KEYSTORE_PASSWORD \
+  --output type=local,dest=dist .
+'''
+
+[tasks.up]
+description = "Build and start the local stack (web on http://localhost:3000)"
+run = "docker compose -f compose.yaml -f compose-dev.yaml up --build -d"
+
+[tasks.logs]
+description = "Follow the logs of the local stack"
+raw = true
+run = "docker compose -f compose.yaml -f compose-dev.yaml logs -f"
+
+[tasks.down]
+description = "Stop the local stack"
+run = "docker compose -f compose.yaml -f compose-dev.yaml down"

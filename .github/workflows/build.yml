@@ -65,6 +65,9 @@ jobs:
   build_android:
     name: Build Android
     runs-on: ubuntu-latest
+    env:
+      # Never sign code from forks. Dependabot PRs receive no secrets
+      CAN_SIGN: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && secrets.RELEASE_KEYSTORE != '' && secrets.KEYSTORE_PASSWORD != '' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -103,9 +106,9 @@ jobs:
           flutter analyze --suggestions
       - run: flutter pub get
 
-      # For same-repo PRs: build production APK only
+      # For PRs with access to the signing secrets: build production APK only
       - name: Setup release keystore
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        if: env.CAN_SIGN == 'true'
         run: |
           echo "${{ secrets.RELEASE_KEYSTORE }}" | base64 -d > ${{ runner.temp }}/release.keystore
           mkdir -p ~/.droid
@@ -115,11 +118,11 @@ jobs:
           EOF
 
       - name: Build production APK
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        if: env.CAN_SIGN == 'true'
         run: flutter build apk --release -t lib/environments/prod.dart
 
       - name: Upload production APK artifact
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        if: env.CAN_SIGN == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: android-apk-pr-${{ github.event.pull_request.number }}
@@ -127,13 +130,13 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
-      # For all other events (push, fork PRs): build debug APK only
+      # Otherwise (push, fork and Dependabot PRs): build debug APK only
       - name: Build debug APK
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+        if: env.CAN_SIGN != 'true'
         run: flutter build apk --debug
 
       - name: Upload debug APK artifact
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+        if: env.CAN_SIGN != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: android-debug-apk

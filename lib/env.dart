@@ -5,16 +5,10 @@ import 'package:flutter/services.dart';
 class Env {
   static Env? value;
 
-  String? spreadsheetId;
+  // Base URL of the backend API; empty means the same origin (web)
+  final String backendApiUrl;
 
-  String? saEmail;
-  String? saId;
-  String? saPK;
-
-  // Backend API URL for web builds (instead of Service Account credentials)
-  String? backendApiUrl;
-
-  Env() {
+  Env({required this.backendApiUrl}) {
     value = this;
   }
 

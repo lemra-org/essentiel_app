@@ -94,24 +94,34 @@ Voir [backend-api/README.md](backend-api/README.md) pour plus de détails sur l'
   - soit conformément aux instructions officielles disponibles sur [cette page](https://docs.flutter.dev/get-started/install)
   - soit, si vous utilisez le gestionnaire de versions [`asdf`](https://asdf-vm.com/), à l'aide de cette commande: `asdf install`
 - Installer les outils nécessaires pour Flutter (comme le SDK Android)
-- Créer un project Google Cloud ainsi qu'un compte de service (utiles pour accéder aux APIs de Google pour lire la feuille de calcul qui sert de base de données). Plus de détails dans cet article "[How to Get credentials for Google Sheets](https://medium.com/@a.marenkov/how-to-get-credentials-for-google-sheets-456b7e88c430)" (en anglais). Les identifiants de ce compte de service serviront ensuite à créer un "environnement" de build dédié, comme indiqué ci-après.
-- Préparer l'environnement (ignorer pour utiliser le mode de développement par défaut - cf. fichier [`lib/environments/dev.dart`](lib/environments/dev.dart)). Pour utiliser d'autres identifiants de compte de service, il suffit de créer un "environnement" dédié dans un nouveau fichier à placer dans le dossier `lib/environments`; par exemple: `lib/environments/staging.dart`:
-```dart
-import 'package:essentiel/env.dart';
-
-void main() => Staging().init();
-
-class Staging extends Env {
-  final String saEmail = "Service Account Email Address";
-  final String saId = "Service Account ID";
-  final String saPK = "Fill Service Account Private Key";
-}
+- Aucun identifiant n'est nécessaire : l'application lit les cartes via l'API backend. Les identifiants Google ne sont utilisés que par le backend (voir [backend-api/README.md](backend-api/README.md)). Par défaut, les environnements `dev` et `prod` appellent `https://jeu.essentiel-app.com` ; en `dev`, pour utiliser un backend local depuis un émulateur Android :
+```bash
+flutter run --dart-define BACKEND_API_URL=http://10.0.2.2:8080
 ```
 - Connecter un périphérique (virtuel ou physique) à l'ordinateur, puis lancer la commande `flutter run [-t lib/environments/<mon_environnement.dart>]`
 
 ```bash
 flutter run [-t lib/environments/<mon_environnement.dart>]
 ```
+
+### Compiler avec Docker
+
+Le `Dockerfile` à la racine compile les trois parties du projet, sans SDK installé sur la machine :
+
+```bash
+# Application web (cible par défaut)
+docker build -t essentiel-frontend .
+
+# API backend
+docker build --target backend -t essentiel-backend-api .
+
+# Android : APK et AAB écrits dans ./dist
+docker build --platform linux/amd64 --target android --output type=local,dest=dist .
+```
+
+Le build Android utilise `lib/environments/prod.dart`
+et la clé de debug, publique : ces fichiers servent aux tests, pas à la distribution. L'en-tête du `Dockerfile` explique comment signer avec la clé de release.
+
 
 ## Publier l'application
 

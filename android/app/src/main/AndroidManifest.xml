@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- "Normal Permission" -->
-    <!-- To fetch game cards from GSheets -->
+    <!-- To fetch game cards from the backend API -->
     <uses-permission
         android:name="android.permission.INTERNET" />
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />

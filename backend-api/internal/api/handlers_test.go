@@ -42,7 +42,7 @@ func TestGetCategories_Success(t *testing.T) {
 	}
 	testCache := cache.New(5*time.Minute, "")
 
-	handler := GetCategories(mockClient, testCache)
+	handler := GetCategories(newSnapshotSource(mockClient, testCache))
 	req := httptest.NewRequest("GET", "/api/categories", nil)
 	w := httptest.NewRecorder()
 
@@ -93,9 +93,9 @@ func TestGetCategories_CacheHit(t *testing.T) {
 	cachedCategories := []sheets.Category{
 		{Name: "Cached", Color: "#FFFFFF"},
 	}
-	testCache.Set("categories", cachedCategories)
+	testCache.Set(snapshotKey, snapshot{Categories: cachedCategories})
 
-	handler := GetCategories(mockClient, testCache)
+	handler := GetCategories(newSnapshotSource(mockClient, testCache))
 	req := httptest.NewRequest("GET", "/api/categories", nil)
 	w := httptest.NewRecorder()
 
@@ -116,7 +116,7 @@ func TestGetCategories_Error(t *testing.T) {
 	}
 	testCache := cache.New(5*time.Minute, "")
 
-	handler := GetCategories(mockClient, testCache)
+	handler := GetCategories(newSnapshotSource(mockClient, testCache))
 	req := httptest.NewRequest("GET", "/api/categories", nil)
 	w := httptest.NewRecorder()
 
@@ -160,7 +160,7 @@ func TestGetQuestions_Success(t *testing.T) {
 	}
 	testCache := cache.New(5*time.Minute, "")
 
-	handler := GetQuestions(mockClient, testCache)
+	handler := GetQuestions(newSnapshotSource(mockClient, testCache))
 	req := httptest.NewRequest("GET", "/api/questions", nil)
 	w := httptest.NewRecorder()
 
@@ -184,6 +184,53 @@ func TestGetQuestions_Success(t *testing.T) {
 
 	if questions[1].Category != "Parent - Enfant" || !questions[1].ForParents {
 		t.Errorf("Parent-Enfant question should have forParents=true: %+v", questions[1])
+	}
+}
+
+// questionsFailClient reads categories but cannot read questions
+type questionsFailClient struct{ mockSheetsClient }
+
+func (c *questionsFailClient) FetchQuestions(ctx context.Context) ([]sheets.Question, error) {
+	return nil, context.DeadlineExceeded
+}
+
+func TestSnapshot_FailedRefreshKeepsPreviousPair(t *testing.T) {
+	testCache := cache.New(5*time.Minute, "")
+	testCache.Set(snapshotKey, snapshot{
+		Categories: []sheets.Category{{Name: "Old", Color: "#000000"}},
+		Questions:  []sheets.Question{{Category: "Old", Question: "Q"}},
+	})
+	source := newSnapshotSource(&questionsFailClient{mockSheetsClient{
+		categories: []sheets.Category{{Name: "New", Color: "#FFFFFF"}},
+	}}, testCache)
+
+	if _, err := source.get(context.Background(), true); err == nil {
+		t.Fatal("Expected the refresh to fail")
+	}
+
+	snap, err := source.get(context.Background(), false)
+	if err != nil {
+		t.Fatalf("Unexpected error: %v", err)
+	}
+	if snap.Categories[0].Name != "Old" || snap.Questions[0].Category != "Old" {
+		t.Errorf("Categories and questions out of step: %+v", snap)
+	}
+}
+
+func TestDecodeSnapshot_FromRedisJSON(t *testing.T) {
+	want := snapshot{
+		Categories: []sheets.Category{{Name: "C", Color: "#000000"}},
+		Questions:  []sheets.Question{{Category: "C", Question: "Q", ForParents: true}},
+	}
+	// What the Redis backend returns: JSON decoded into generic values
+	data, _ := json.Marshal(want)
+	var generic interface{}
+	json.Unmarshal(data, &generic)
+
+	got, ok := decodeSnapshot(generic)
+	if !ok || len(got.Categories) != 1 || got.Categories[0] != want.Categories[0] ||
+		len(got.Questions) != 1 || got.Questions[0] != want.Questions[0] {
+		t.Errorf("decodeSnapshot = %+v, %v; want %+v", got, ok, want)
 	}
 }
 

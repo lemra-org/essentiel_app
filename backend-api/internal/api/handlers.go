@@ -11,6 +11,8 @@ import (
 
 // GetCategories handles GET /api/categories
 func GetCategories(sheetsClient sheets.Fetcher, cacheInstance *cache.Cache) http.HandlerFunc {
+	var store orderedStore
+
 	return func(w http.ResponseWriter, r *http.Request) {
 		const cacheKey = "categories"
 
@@ -54,6 +56,7 @@ func GetCategories(sheetsClient sheets.Fetcher, cacheInstance *cache.Cache) http
 	fetchFresh:
 
 		// Cache miss - fetch from Google Sheets
+		seq := store.begin()
 		categories, err := sheetsClient.FetchCategories(r.Context())
 		if err != nil {
 			log.Printf("Error fetching categories: %v", err)
@@ -66,7 +69,7 @@ func GetCategories(sheetsClient sheets.Fetcher, cacheInstance *cache.Cache) http
 		}
 
 		// Store in cache
-		cacheInstance.Set(cacheKey, categories)
+		store.set(seq, cacheInstance, cacheKey, categories)
 
 		// Return response
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -79,6 +82,8 @@ func GetCategories(sheetsClient sheets.Fetcher, cacheInstance *cache.Cache) http
 
 // GetQuestions handles GET /api/questions
 func GetQuestions(sheetsClient sheets.Fetcher, cacheInstance *cache.Cache) http.HandlerFunc {
+	var store orderedStore
+
 	return func(w http.ResponseWriter, r *http.Request) {
 		const cacheKey = "questions"
 
@@ -124,6 +129,7 @@ func GetQuestions(sheetsClient sheets.Fetcher, cacheInstance *cache.Cache) http.
 	fetchFresh:
 
 		// Cache miss - fetch from Google Sheets
+		seq := store.begin()
 		questions, err := sheetsClient.FetchQuestions(r.Context())
 		if err != nil {
 			log.Printf("Error fetching questions: %v", err)
@@ -136,7 +142,7 @@ func GetQuestions(sheetsClient sheets.Fetcher, cacheInstance *cache.Cache) http.
 		}
 
 		// Store in cache
-		cacheInstance.Set(cacheKey, questions)
+		store.set(seq, cacheInstance, cacheKey, questions)
 
 		// Return response
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")

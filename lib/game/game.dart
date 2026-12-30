@@ -55,6 +55,11 @@ class _GameState extends State<Game> {
   bool? _isReloading;
   List<String>? _categoryListFilter;
   bool _isRefreshing = false;
+
+  // Loads can overlap (initial load and refresh): never apply an older one
+  // over a newer one
+  int _startedLoads = 0;
+  int _appliedLoad = 0;
   bool _showDealingAnimation = false;
   int? _previousIndex; // Track previous card for animation logic
 
@@ -1398,6 +1403,7 @@ class _GameState extends State<Game> {
   }
 
   Future<void> _fetchQuestionsFromSheets({bool forceRefresh = false}) async {
+    final load = ++_startedLoads;
     final prefs = await SharedPreferences.getInstance();
     final categoryListFilter = prefs.getStringList(CATEGORY_FILTER_PREF_KEY);
 
@@ -1416,10 +1422,14 @@ class _GameState extends State<Game> {
       // Fetch questions from backend API
       final questionsData =
           await apiService.fetchQuestions(forceRefresh: forceRefresh);
+      // The two responses can reflect different versions of the sheet: skip
+      // cards whose category is unknown, as they cannot be displayed
       cardData = questionsData
           .map((questionJson) => EssentielCardData.fromGSheet(questionJson))
           .where((element) =>
-              element.question != null && element.question!.trim().isNotEmpty)
+              element.category != null &&
+              element.question != null &&
+              element.question!.trim().isNotEmpty)
           .toList();
 
       // Cache data in localStorage for offline support
@@ -1427,6 +1437,8 @@ class _GameState extends State<Game> {
         await _cacheDataToLocalStorage(prefs, categoryList, cardData);
       }
     } catch (e) {
+      // A newer load already succeeded: this failure no longer matters
+      if (load < _appliedLoad) return;
       // Try to load from cache if available (web only)
       if (kIsWeb) {
         final cachedData = await _loadCachedDataFromLocalStorage(prefs);
@@ -1441,6 +1453,9 @@ class _GameState extends State<Game> {
         rethrow;
       }
     }
+
+    if (!mounted || load < _appliedLoad) return;
+    _appliedLoad = load;
 
     setState(() {
       _errorWhileLoadingData = null;

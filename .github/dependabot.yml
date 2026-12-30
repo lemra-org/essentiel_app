@@ -36,3 +36,10 @@ updates:
   open-pull-requests-limit: 10
   labels:
   - dependencies
+  ignore:
+  # Flutter 3.22.3 does not work with Gradle 9, which Android Gradle Plugin 9
+  # requires. Remove once Flutter is upgraded.
+  - dependency-name: "gradle-wrapper"
+    update-types: ["version-update:semver-major"]
+  - dependency-name: "com.android.application"
+    update-types: ["version-update:semver-major"]

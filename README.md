@@ -125,11 +125,11 @@ docker build -t essentiel-frontend .
 docker build --target backend -t essentiel-backend-api .
 
 # Android : APK et AAB écrits dans ./dist
-docker build --target android --output type=local,dest=dist .
+docker build --platform linux/amd64 --target android --output type=local,dest=dist .
 ```
 
 Le build Android utilise `lib/environments/prod.dart` (ajouter `--build-arg BUILD_ENV=dev` à défaut)
-et la clé de debug. L'en-tête du `Dockerfile` explique comment signer avec la clé de release.
+et la clé de debug, publique : ces fichiers servent aux tests, pas à la distribution. L'en-tête du `Dockerfile` explique comment signer avec la clé de release.
 
 
 ## Publier l'application

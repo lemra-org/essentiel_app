@@ -54,6 +54,7 @@ essentiel-app-*.json
 **/*.jks
 !android/debug.keystore
 **/*.keystore.properties
+**/key.properties
 
 # Host-specific Android files
 android/local.properties

@@ -37,12 +37,20 @@ run = 'flutter run -t "lib/environments/${BUILD_ENV:-dev}.dart"'
 [tasks."build:apk"]
 description = "Build the Android APK (BUILD_ENV=dev|prod, default prod)"
 depends = ["deps"]
-run = 'flutter build apk --release -t "lib/environments/${BUILD_ENV:-prod}.dart"'
+run = '''
+# Never sign a non-prod build with the release key
+[ "${BUILD_ENV:-prod}" = prod ] || export DEBUG=true
+flutter build apk --release -t "lib/environments/${BUILD_ENV:-prod}.dart"
+'''
 
 [tasks."build:aab"]
 description = "Build the Android App Bundle (BUILD_ENV=dev|prod, default prod)"
 depends = ["deps"]
-run = 'flutter build appbundle --release -t "lib/environments/${BUILD_ENV:-prod}.dart"'
+run = '''
+# Never sign a non-prod build with the release key
+[ "${BUILD_ENV:-prod}" = prod ] || export DEBUG=true
+flutter build appbundle --release -t "lib/environments/${BUILD_ENV:-prod}.dart"
+'''
 
 [tasks."build:web"]
 description = "Build the web app (BUILD_ENV=dev|prod, default prod)"
@@ -83,17 +91,17 @@ description = "Build the backend image"
 run = "docker build --target backend -t essentiel-backend-api ."
 
 [tasks."docker:android"]
-description = "Build APK and AAB in Docker into ./dist, debug-signed (BUILD_ENV=dev|prod)"
-run = 'docker build --target android --build-arg BUILD_ENV="${BUILD_ENV:-prod}" --output type=local,dest=dist .'
+description = "Build debug-signed APK and AAB into ./dist, for testing (BUILD_ENV=dev|prod)"
+run = 'docker build --platform linux/amd64 --target android --build-arg BUILD_ENV="${BUILD_ENV:-prod}" --output type=local,dest=dist .'
 
 [tasks."docker:android:release"]
-description = "Same, release-signed (needs KEYSTORE_FILE and KEYSTORE_PASSWORD)"
+description = "Release-signed prod APK and AAB into ./dist (needs KEYSTORE_FILE and KEYSTORE_PASSWORD)"
 run = '''
 : "${KEYSTORE_FILE:?path to the release keystore}"
 : "${KEYSTORE_PASSWORD:?keystore password}"
-docker build --target android \
-  --build-arg BUILD_ENV="${BUILD_ENV:-prod}" \
+docker build --platform linux/amd64 --target android \
   --build-arg SIGNING=release \
+  --build-arg BUILD_ID="$(date +%s)" \
   --secret id=keystore,src="$KEYSTORE_FILE" \
   --secret id=keystore_password,env=KEYSTORE_PASSWORD \
   --output type=local,dest=dist .

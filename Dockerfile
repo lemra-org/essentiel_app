@@ -6,16 +6,19 @@
 #   Backend API:
 #     docker build --target backend -t essentiel-backend-api .
 #   Android APK + AAB, written to ./dist:
-#     docker build --target android --output type=local,dest=dist .
+#     docker build --platform linux/amd64 --target android \
+#       --output type=local,dest=dist .
 #
-# Android uses lib/environments/prod.dart; add --build-arg BUILD_ENV=dev if you
-# don't have it. It is signed with the debug key unless you pass the release
-# keystore (key alias "essentiel"):
-#     --build-arg SIGNING=release
+# Android needs --platform linux/amd64 (no arm64 Linux build tools exist) and
+# lib/environments/prod.dart; add --build-arg BUILD_ENV=dev if you don't have it.
+#
+# By default it is signed with the debug key, which is public: use those files
+# for local testing only, never distribute them. For a release (prod only), pass
+# the keystore (key alias "essentiel") and a BUILD_ID that changes every time,
+# because BuildKit does not notice when a secret changes:
+#     --build-arg SIGNING=release --build-arg BUILD_ID="$(date +%s)"
 #     --secret id=keystore,src=/path/to/release.keystore
 #     --secret id=keystore_password,env=KEYSTORE_PASSWORD
-
-ARG ANDROID_PLATFORM=linux/amd64
 
 # ---------------------------------------------------------------------------
 # Flutter SDK, shared by the web and Android builds
@@ -47,7 +50,10 @@ RUN flutter config --no-analytics
 # ---------------------------------------------------------------------------
 # Android (x86_64 only: Google ships no arm64 Linux build tools)
 # ---------------------------------------------------------------------------
-FROM --platform=${ANDROID_PLATFORM} flutter-base AS android-builder
+FROM flutter-base AS android-builder
+
+RUN test "$(uname -m)" = x86_64 \
+    || { echo "The Android build needs: --platform linux/amd64" >&2; exit 1; }
 
 RUN apt-get update && apt-get install -y openjdk-17-jdk-headless \
     && rm -rf /var/lib/apt/lists/*
@@ -74,15 +80,20 @@ RUN flutter pub get
 COPY . .
 
 ARG BUILD_ENV=prod
-# Secrets are not part of the layer cache key: SIGNING is, so that switching to
-# release signing cannot reuse a debug-signed build
 ARG SIGNING=debug
+ARG BUILD_ID=
 RUN --mount=type=secret,id=keystore \
     --mount=type=secret,id=keystore_password \
     set -e; \
+    fail() { echo "$1" >&2; exit 1; }; \
+    case "$SIGNING" in debug|release) ;; *) fail "SIGNING must be debug or release, not '$SIGNING'";; esac; \
+    test -f "lib/environments/${BUILD_ENV}.dart" \
+        || fail "lib/environments/${BUILD_ENV}.dart not found (BUILD_ENV=dev works without prod.dart)"; \
     if [ "$SIGNING" = "release" ]; then \
+        test "$BUILD_ENV" = prod || fail "SIGNING=release requires BUILD_ENV=prod"; \
+        test -n "$BUILD_ID" || fail 'SIGNING=release needs --build-arg BUILD_ID="$(date +%s)"'; \
         test -s /run/secrets/keystore && test -s /run/secrets/keystore_password \
-            || { echo "SIGNING=release needs the keystore and keystore_password secrets" >&2; exit 1; }; \
+            || fail "SIGNING=release needs the keystore and keystore_password secrets"; \
         mkdir -p /root/.droid; \
         printf 'keystore=/run/secrets/keystore\nkeyPassword=%s\n' \
             "$(cat /run/secrets/keystore_password)" \
@@ -90,11 +101,13 @@ RUN --mount=type=secret,id=keystore \
     fi; \
     flutter build apk --release -t "lib/environments/${BUILD_ENV}.dart"; \
     flutter build appbundle --release -t "lib/environments/${BUILD_ENV}.dart"; \
-    rm -rf /root/.droid
+    rm -rf /root/.droid; \
+    mkdir /out; \
+    cp build/app/outputs/flutter-apk/app-release.apk "/out/essentiel-${BUILD_ENV}-${SIGNING}-signed.apk"; \
+    cp build/app/outputs/bundle/release/app-release.aab "/out/essentiel-${BUILD_ENV}-${SIGNING}-signed.aab"
 
 FROM scratch AS android
-COPY --from=android-builder /app/build/app/outputs/flutter-apk/app-release.apk /
-COPY --from=android-builder /app/build/app/outputs/bundle/release/app-release.aab /
+COPY --from=android-builder /out/ /
 
 # ---------------------------------------------------------------------------
 # Backend API (keep in sync with backend-api/Dockerfile)
@@ -123,7 +136,8 @@ COPY pubspec.yaml pubspec.lock ./
 RUN flutter pub get
 
 # Copy source code
-COPY . .
+# prod.dart holds mobile credentials, which the web build has no use for
+COPY --exclude=lib/environments/prod.dart . .
 
 # Build for production
 ARG BUILD_ENV=prod

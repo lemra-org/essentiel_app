@@ -66,8 +66,8 @@ jobs:
     name: Build Android
     runs-on: ubuntu-latest
     env:
-      # Fork and Dependabot PRs do not receive the signing secrets
-      CAN_SIGN: ${{ github.event_name == 'pull_request' && secrets.RELEASE_KEYSTORE != '' }}
+      # Never sign code from forks. Dependabot PRs receive no secrets
+      CAN_SIGN: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && secrets.RELEASE_KEYSTORE != '' && secrets.KEYSTORE_PASSWORD != '' }}
     steps:
       - uses: actions/checkout@v6
         with:

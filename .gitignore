@@ -46,3 +46,6 @@ app.*.map.json
 
 mise.local.toml
 
+
+# Docker build output
+/dist/

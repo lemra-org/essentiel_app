@@ -113,6 +113,25 @@ class Staging extends Env {
 flutter run [-t lib/environments/<mon_environnement.dart>]
 ```
 
+### Compiler avec Docker
+
+Le `Dockerfile` à la racine compile les trois parties du projet, sans SDK installé sur la machine :
+
+```bash
+# Application web (cible par défaut)
+docker build -t essentiel-frontend .
+
+# API backend
+docker build --target backend -t essentiel-backend-api .
+
+# Android : APK et AAB écrits dans ./dist
+docker build --target android --output type=local,dest=dist .
+```
+
+Le build Android utilise `lib/environments/prod.dart` (ajouter `--build-arg BUILD_ENV=dev` à défaut)
+et la clé de debug. L'en-tête du `Dockerfile` explique comment signer avec la clé de release.
+
+
 ## Publier l'application
 
 ### Android

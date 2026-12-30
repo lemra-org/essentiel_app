@@ -1,5 +1,6 @@
 # Flutter build artifacts
 build/
+dist/
 .dart_tool/
 .flutter-plugins
 .flutter-plugins-dependencies
@@ -12,8 +13,7 @@ build/
 *.swo
 *~
 
-# Git
-.git/
+# Git (.git/ itself is needed: the Android version comes from git tags)
 .gitignore
 
 # Docker
@@ -29,9 +29,6 @@ docs/
 *.md
 !README.md
 
-# Backend (only for frontend Dockerfile)
-backend-api/
-
 # Environment files
 .env*
 !.env.example
@@ -46,3 +43,18 @@ test/
 
 # Logs
 *.log
+
+# Local secrets: never send these to the builder
+mise.local.toml
+.envrc
+essentiel-app-*.json
+**/.env
+**/service-account*.json
+**/*.keystore
+**/*.jks
+!android/debug.keystore
+**/*.keystore.properties
+
+# Host-specific Android files
+android/local.properties
+android/.gradle/

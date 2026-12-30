@@ -104,7 +104,9 @@ flutter run --dart-define BACKEND_API_URL=http://10.0.2.2:8080
 flutter run [-t lib/environments/<mon_environnement.dart>]
 ```
 
-### APK de debug
+### APK de la CI
+
+Chaque PR construit aussi un APK de release, installé sous le nom « Essentiel (PR) » (`lemrapp.essentiel.pr`). Il est signé avec `android/ci-release.keystore`, une clé volontairement publique : ne jamais s'en servir pour publier. La clé de production n'est utilisée que par la release.
 
 La CI construit un APK de debug pour chaque PR et chaque push sur `main`. Il s'installe sous le nom « Essentiel (debug) » (`lemrapp.essentiel.debug`), à côté de l'application publiée, et un APK de debug plus récent le met à jour. Android refuse la mise à jour si le code de version est inférieur (par exemple une branche en retard sur `main`) : désinstaller alors la version de debug.
 

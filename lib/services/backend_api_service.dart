@@ -5,7 +5,7 @@ import 'package:essentiel/resources/category.dart';
 
 /// Service to fetch data from the backend API
 /// The backend API provides categories and questions from Google Sheets
-/// without exposing credentials in the web build
+/// without exposing credentials in the web or mobile builds
 class BackendApiService {
   final String baseUrl;
 
@@ -37,7 +37,7 @@ class BackendApiService {
           final name = categoryJson['name'] as String;
           final color = categoryJson['color'] as String;
 
-          // Create category using the same format as GSheets
+          // Create category using the same format as the sheet
           final category = QuestionCategory(name, color);
           CategoryStore.put(name, category);
           return category;

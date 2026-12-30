@@ -9,8 +9,7 @@
 #     docker build --platform linux/amd64 --target android \
 #       --output type=local,dest=dist .
 #
-# Android needs --platform linux/amd64 (no arm64 Linux build tools exist) and
-# lib/environments/prod.dart; add --build-arg BUILD_ENV=dev if you don't have it.
+# Android needs --platform linux/amd64 (no arm64 Linux build tools exist).
 #
 # By default it is signed with the debug key, which is public: use those files
 # for local testing only, never distribute them. For a release (prod only), pass
@@ -88,7 +87,7 @@ RUN --mount=type=secret,id=keystore \
     fail() { echo "$1" >&2; exit 1; }; \
     case "$SIGNING" in debug|release) ;; *) fail "SIGNING must be debug or release, not '$SIGNING'";; esac; \
     test -f "lib/environments/${BUILD_ENV}.dart" \
-        || fail "lib/environments/${BUILD_ENV}.dart not found (BUILD_ENV=dev works without prod.dart)"; \
+        || fail "lib/environments/${BUILD_ENV}.dart not found (BUILD_ENV is dev or prod)"; \
     if [ "$SIGNING" = "release" ]; then \
         test "$BUILD_ENV" = prod || fail "SIGNING=release requires BUILD_ENV=prod"; \
         test -n "$BUILD_ID" || fail 'SIGNING=release needs --build-arg BUILD_ID="$(date +%s)"'; \
@@ -136,8 +135,7 @@ COPY pubspec.yaml pubspec.lock ./
 RUN flutter pub get
 
 # Copy source code
-# prod.dart holds mobile credentials, which the web build has no use for
-COPY --exclude=lib/environments/prod.dart . .
+COPY . .
 
 # Build for production
 ARG BUILD_ENV=prod

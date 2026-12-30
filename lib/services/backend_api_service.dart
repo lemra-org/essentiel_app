@@ -1,12 +1,15 @@
+import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
+import 'dart:io' show SocketException;
 import 'package:http/http.dart' as http;
 import 'package:essentiel/resources/category.dart';
 
 /// Service to fetch data from the backend API
 /// The backend API provides categories and questions from Google Sheets
-/// without exposing credentials in the web build
+/// without exposing credentials in the web or mobile builds
 class BackendApiService {
+  static const _requestTimeout = Duration(seconds: 30);
+
   final String baseUrl;
 
   BackendApiService({required this.baseUrl});
@@ -25,7 +28,7 @@ class BackendApiService {
       final response = await http.get(
         uriWithParams,
         headers: {'Content-Type': 'application/json'},
-      );
+      ).timeout(_requestTimeout);
 
       if (response.statusCode == 200) {
         // Explicitly decode as UTF-8 to handle French accents correctly
@@ -37,7 +40,7 @@ class BackendApiService {
           final name = categoryJson['name'] as String;
           final color = categoryJson['color'] as String;
 
-          // Create category using the same format as GSheets
+          // Create category using the same format as the sheet
           final category = QuestionCategory(name, color);
           CategoryStore.put(name, category);
           return category;
@@ -51,6 +54,10 @@ class BackendApiService {
         throw Exception(
             'Erreur lors de la récupération des catégories: ${response.statusCode}');
       }
+    } on TimeoutException {
+      rethrow; // the caller has a dedicated message
+    } on SocketException {
+      rethrow; // same
     } catch (e) {
       throw Exception('Erreur de connexion au serveur: $e');
     }
@@ -71,7 +78,7 @@ class BackendApiService {
       final response = await http.get(
         uriWithParams,
         headers: {'Content-Type': 'application/json'},
-      );
+      ).timeout(_requestTimeout);
 
       if (response.statusCode == 200) {
         // Explicitly decode as UTF-8 to handle French accents correctly
@@ -103,6 +110,10 @@ class BackendApiService {
         throw Exception(
             'Erreur lors de la récupération des questions: ${response.statusCode}');
       }
+    } on TimeoutException {
+      rethrow; // the caller has a dedicated message
+    } on SocketException {
+      rethrow; // same
     } catch (e) {
       throw Exception('Erreur de connexion au serveur: $e');
     }

@@ -5,146 +5,49 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/lemra-org/essentiel_app/backend-api/internal/cache"
 	"github.com/lemra-org/essentiel_app/backend-api/internal/sheets"
 )
 
 // GetCategories handles GET /api/categories
-func GetCategories(sheetsClient sheets.Fetcher, cacheInstance *cache.Cache) http.HandlerFunc {
+func GetCategories(source *snapshotSource) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		const cacheKey = "categories"
-
-		// Check if refresh is requested (bypass cache)
-		forceRefresh := r.URL.Query().Get("refresh") == "true"
-
-		// Check cache first (unless refresh is forced)
-		if !forceRefresh {
-			if cached, found := cacheInstance.Get(cacheKey); found {
-			var categories []sheets.Category
-
-			// Handle both in-memory cache ([]sheets.Category) and Redis ([]interface{})
-			switch v := cached.(type) {
-			case []sheets.Category:
-				categories = v
-			case []interface{}:
-				// Redis returns generic slice - convert to typed slice
-				for _, item := range v {
-					if itemMap, ok := item.(map[string]interface{}); ok {
-						cat := sheets.Category{
-							Name:  itemMap["name"].(string),
-							Color: itemMap["color"].(string),
-						}
-						categories = append(categories, cat)
-					}
-				}
-			default:
-				// Invalid cache entry type, fetch fresh
-				goto fetchFresh
-			}
-
-				w.Header().Set("Content-Type", "application/json; charset=utf-8")
-				w.Header().Set("Cache-Control", "public, max-age=300")
-				json.NewEncoder(w).Encode(map[string]interface{}{
-					"categories": categories,
-				})
-				return
-			}
-		}
-
-	fetchFresh:
-
-		// Cache miss - fetch from Google Sheets
-		categories, err := sheetsClient.FetchCategories(r.Context())
+		// ?refresh=true bypasses the cache
+		snap, err := source.get(r.Context(), r.URL.Query().Get("refresh") == "true")
 		if err != nil {
 			log.Printf("Error fetching categories: %v", err)
-			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			w.WriteHeader(http.StatusServiceUnavailable)
-			json.NewEncoder(w).Encode(map[string]string{
-				"error": "Unable to fetch data from source",
-			})
+			writeUnavailable(w)
 			return
 		}
-
-		// Store in cache
-		cacheInstance.Set(cacheKey, categories)
-
-		// Return response
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("Cache-Control", "public, max-age=300")
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"categories": categories,
-		})
+		writeData(w, "categories", snap.Categories)
 	}
 }
 
 // GetQuestions handles GET /api/questions
-func GetQuestions(sheetsClient sheets.Fetcher, cacheInstance *cache.Cache) http.HandlerFunc {
+func GetQuestions(source *snapshotSource) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		const cacheKey = "questions"
-
-		// Check if refresh is requested (bypass cache)
-		forceRefresh := r.URL.Query().Get("refresh") == "true"
-
-		// Check cache first (unless refresh is forced)
-		if !forceRefresh {
-			if cached, found := cacheInstance.Get(cacheKey); found {
-			var questions []sheets.Question
-
-			// Handle both in-memory cache ([]sheets.Question) and Redis ([]interface{})
-			switch v := cached.(type) {
-			case []sheets.Question:
-				questions = v
-			case []interface{}:
-				// Redis returns generic slice - convert to typed slice
-				for _, item := range v {
-					if itemMap, ok := item.(map[string]interface{}); ok {
-						q := sheets.Question{
-							Question:   itemMap["question"].(string),
-							Category:   itemMap["category"].(string),
-							ForCouples: itemMap["forCouples"].(bool),
-							ForParents: itemMap["forParents"].(bool),
-						}
-						questions = append(questions, q)
-					}
-				}
-			default:
-				// Invalid cache entry type, fetch fresh
-				goto fetchFresh
-			}
-
-				w.Header().Set("Content-Type", "application/json; charset=utf-8")
-				w.Header().Set("Cache-Control", "public, max-age=300")
-				json.NewEncoder(w).Encode(map[string]interface{}{
-					"questions": questions,
-				})
-				return
-			}
-		}
-
-	fetchFresh:
-
-		// Cache miss - fetch from Google Sheets
-		questions, err := sheetsClient.FetchQuestions(r.Context())
+		// ?refresh=true bypasses the cache
+		snap, err := source.get(r.Context(), r.URL.Query().Get("refresh") == "true")
 		if err != nil {
 			log.Printf("Error fetching questions: %v", err)
-			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			w.WriteHeader(http.StatusServiceUnavailable)
-			json.NewEncoder(w).Encode(map[string]string{
-				"error": "Unable to fetch data from source",
-			})
+			writeUnavailable(w)
 			return
 		}
-
-		// Store in cache
-		cacheInstance.Set(cacheKey, questions)
-
-		// Return response
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("Cache-Control", "public, max-age=300")
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"questions": questions,
-		})
+		writeData(w, "questions", snap.Questions)
 	}
+}
+
+func writeData(w http.ResponseWriter, field string, data interface{}) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	json.NewEncoder(w).Encode(map[string]interface{}{field: data})
+}
+
+func writeUnavailable(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusServiceUnavailable)
+	json.NewEncoder(w).Encode(map[string]string{
+		"error": "Unable to fetch data from source",
+	})
 }
 
 // Healthz handles GET /healthz (liveness probe)

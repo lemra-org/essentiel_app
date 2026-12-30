@@ -106,11 +106,18 @@ flutter run [-t lib/environments/<mon_environnement.dart>]
 
 ### APK de la CI
 
-Chaque PR construit aussi un APK de release, installé sous le nom « Essentiel (PR) » (`lemrapp.essentiel.pr`). Il est signé avec `android/ci-release.keystore`, une clé volontairement publique : ne jamais s'en servir pour publier. La clé de production n'est utilisée que par la release.
+Pour tester une version sur un téléphone, télécharger l'artefact `android-apk-*` du workflow « Build » (PR ou `main`). L'application s'installe à côté de l'application publiée :
 
-La CI construit un APK de debug pour chaque PR et chaque push sur `main`. Il s'installe sous le nom « Essentiel (debug) » (`lemrapp.essentiel.debug`), à côté de l'application publiée, et un APK de debug plus récent le met à jour. Android refuse la mise à jour si le code de version est inférieur (par exemple une branche en retard sur `main`) : désinstaller alors la version de debug.
+| Construit depuis | Nom affiché | Identifiant |
+|---|---|---|
+| `main` | Essentiel (main) | `lemrapp.essentiel.ci` |
+| la PR n° 123 | Essentiel (PR #123) | `lemrapp.essentiel.ci` |
 
-Les anciens APK de debug utilisaient le nom `lemrapp.essentiel` : s'il en reste un sur le téléphone, le désinstaller avant d'installer l'application publiée.
+Tous les APK de la CI partagent le même identifiant : en installer un remplace le précédent. Android refuse d'installer un APK dont le code de version est inférieur à celui en place (par exemple une branche en retard sur `main`) : désinstaller alors la version de la CI.
+
+Ces APK sont signés avec `android/ci-release.keystore`, une clé volontairement publique : ne jamais s'en servir pour publier. La clé de production n'est utilisée que par la release.
+
+Si un ancien APK de debug de la CI (identifiant `lemrapp.essentiel`) est encore installé, le désinstaller avant d'installer l'application publiée.
 
 ### Compiler avec Docker
 

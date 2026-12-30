@@ -103,26 +103,18 @@ jobs:
           flutter analyze --suggestions
       - run: flutter pub get
 
-      # No secrets here, so fork and Dependabot PRs build the same way. The
-      # production key is used by release.yml alone
+      # Only checks that the debug build works: the APK is not kept
       - name: Build debug APK
         run: flutter build apk --debug
 
-      - name: Upload debug APK artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ github.event_name == 'pull_request' && format('android-debug-apk-pr-{0}', github.event.pull_request.number) || 'android-debug-apk' }}
-          path: build/app/outputs/flutter-apk/app-debug.apk
-          # Long enough to install one build, then upgrade it with a later one
-          retention-days: 30
-          if-no-files-found: error
-
-      # Checks that release builds work. android/ci-release.keystore and its
-      # password are public on purpose: never use them to publish anything
+      # The APK to install and test. No secrets here, so fork and Dependabot PRs
+      # build it too. android/ci-release.keystore and its password are public on
+      # purpose: never use them to publish anything. The production key is used
+      # by release.yml alone
       - name: Build release APK with the CI key
-        if: github.event_name == 'pull_request'
         env:
-          APP_ID_SUFFIX: .pr
+          APP_ID_SUFFIX: .ci
+          APP_LABEL: "${{ github.event_name == 'pull_request' && format('Essentiel (PR #{0})', github.event.pull_request.number) || format('Essentiel ({0})', github.ref_name) }}"
         run: |
           mkdir -p ~/.droid
           cat > ~/.droid/essentiel.keystore.properties <<EOF
@@ -132,10 +124,9 @@ jobs:
           flutter build apk --release -t lib/environments/prod.dart
 
       - name: Upload release APK artifact
-        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v7
         with:
-          name: android-release-apk-pr-${{ github.event.pull_request.number }}
+          name: ${{ github.event_name == 'pull_request' && format('android-apk-pr-{0}', github.event.pull_request.number) || 'android-apk' }}
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30
           if-no-files-found: error

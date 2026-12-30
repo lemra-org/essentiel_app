@@ -148,12 +148,12 @@ android {
 //            proguardFiles 'proguard-rules.pro'
 //            zipAlignEnabled true
             signingConfig signingConfigs.release
-            // PR builds are signed with a public throwaway key: CI gives them
+            // CI builds are signed with a public throwaway key: CI gives them
             // their own package name so they cannot clash with the released app
             def suffix = System.getenv('APP_ID_SUFFIX')
             if (suffix) {
                 applicationIdSuffix suffix
-                manifestPlaceholders.appLabel = "Essentiel (PR)"
+                manifestPlaceholders.appLabel = System.getenv('APP_LABEL') ?: "Essentiel"
             }
             ndk {
                 debugSymbolLevel 'FULL'

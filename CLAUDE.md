@@ -37,21 +37,24 @@ Flutter version is managed via asdf (see `.tool-versions`).
 
 ## Architecture
 
-This is a Flutter quiz/card game app for Essentiel sharing groups. Cards are loaded from a **Google Sheets spreadsheet** via the `gsheets` package and displayed as a horizontally scrollable list.
+This is a Flutter quiz/card game app for Essentiel sharing groups. Cards come from a **Google Sheets spreadsheet**, served by the Go backend in `backend-api/`, and are displayed as a horizontally scrollable list.
 
 ### Environment System
 
 The app uses entry-point-based environments under `lib/environments/`:
-- `dev.dart` — fake/empty Google credentials, for local development
-- `prod.dart` — real credentials injected at build time via CI secrets
+- `dev.dart` — mobile, backend URL overridable with `--dart-define BACKEND_API_URL=...`
+- `prod.dart` — mobile, production backend URL
+- `web_dev.dart`, `web_prod.dart` — web, same-origin backend
+
+Never put credentials in the app: anything compiled into it can be extracted. Only the backend holds Google credentials.
 
 The active environment is passed to `main()` and stored in `lib/env.dart` as a global singleton. Always target a specific environment when building for release: `-t lib/environments/prod.dart`.
 
 ### Data Flow
 
-1. App starts with an environment config (Google Service Account credentials + spreadsheet ID)
-2. `Game` widget (in `lib/game/`) fetches data from Google Sheets in `initState`
-3. Two sheets are loaded: "Categories" and "Questions"
+1. App starts with an environment config (backend API URL)
+2. `Game` widget (in `lib/game/`) fetches data from the backend API in `initState`
+3. The backend reads two sheets: "Categories" and "Questions"
 4. Cards are rendered, filtered by category, and stored preferences are persisted via `shared_preferences`
 
 ### Key Directories

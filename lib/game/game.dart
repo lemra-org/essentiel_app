@@ -21,14 +21,11 @@ import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:gsheets/gsheets.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:shake/shake.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:showcaseview/showcaseview.dart';
-import 'package:googleapis_auth/googleapis_auth.dart';
 
-const _spreadsheetId = '1cR8lE6eCvDrgUXAVD1bmm36j6v5MtOEurSOAEfrTcCI';
 
 const title = 'Jeu Essentiel';
 // Updated: 2026-05-30 - Large text for mobile web
@@ -58,6 +55,11 @@ class _GameState extends State<Game> {
   bool? _isReloading;
   List<String>? _categoryListFilter;
   bool _isRefreshing = false;
+
+  // Loads can overlap (initial load and refresh): never apply an older one
+  // over a newer one
+  int _startedLoads = 0;
+  int _appliedLoad = 0;
   bool _showDealingAnimation = false;
   int? _previousIndex; // Track previous card for animation logic
 
@@ -1401,6 +1403,7 @@ class _GameState extends State<Game> {
   }
 
   Future<void> _fetchQuestionsFromSheets({bool forceRefresh = false}) async {
+    final load = ++_startedLoads;
     final prefs = await SharedPreferences.getInstance();
     final categoryListFilter = prefs.getStringList(CATEGORY_FILTER_PREF_KEY);
 
@@ -1408,63 +1411,34 @@ class _GameState extends State<Game> {
     List<EssentielCardData> cardData;
 
     try {
+      // Credentials for Google Sheets stay on the server
+      final apiService =
+          BackendApiService(baseUrl: Env.value!.backendApiUrl);
+
+      // Fetch categories first: cards are matched to them by name
+      categoryList =
+          await apiService.fetchCategories(forceRefresh: forceRefresh);
+
+      // Fetch questions from backend API
+      final questionsData =
+          await apiService.fetchQuestions(forceRefresh: forceRefresh);
+      // The two responses can reflect different versions of the sheet: skip
+      // cards whose category is unknown, as they cannot be displayed
+      cardData = questionsData
+          .map((questionJson) => EssentielCardData.fromGSheet(questionJson))
+          .where((element) =>
+              element.category != null &&
+              element.question != null &&
+              element.question!.trim().isNotEmpty)
+          .toList();
+
+      // Cache data in localStorage for offline support
       if (kIsWeb) {
-        // Web builds: Use backend API service (no credentials in client)
-        // Empty string is valid - means use relative URLs (same origin via nginx proxy)
-        final backendUrl = Env.value!.backendApiUrl ?? '';
-
-        final apiService = BackendApiService(baseUrl: backendUrl);
-
-        // Fetch categories from backend API
-        categoryList =
-            await apiService.fetchCategories(forceRefresh: forceRefresh);
-
-        // Fetch questions from backend API
-        final questionsData =
-            await apiService.fetchQuestions(forceRefresh: forceRefresh);
-        cardData = questionsData
-            .map((questionJson) => EssentielCardData.fromGSheet(questionJson))
-            .where((element) =>
-                element.question != null && element.question!.trim().isNotEmpty)
-            .toList();
-
-        // Cache data in localStorage for offline support
         await _cacheDataToLocalStorage(prefs, categoryList, cardData);
-      } else {
-        // Mobile builds: Use direct Google Sheets access with Service Account
-        final String spreadsheetId = Env.value!.spreadsheetId ?? _spreadsheetId;
-        final gsheets = GSheets.withServiceAccountCredentials(
-            ServiceAccountCredentials(Env.value!.saEmail!,
-                ClientId(Env.value!.saId!), Env.value!.saPK!));
-
-        final spreadsheet = await gsheets.spreadsheet(spreadsheetId);
-        final categoriesSheet = await spreadsheet
-            .worksheetByTitle('Categories')
-            ?.values
-            .map
-            .allRows();
-        categoryList = categoriesSheet != null
-            ? (categoriesSheet as List<Map<String, dynamic>>)
-                .map((json) => QuestionCategory.fromGSheet(json))
-                .toList()
-            : <QuestionCategory>[];
-
-        final questionsSheet = await spreadsheet
-            .worksheetByTitle('Questions')
-            ?.values
-            .map
-            .allRows();
-        cardData = questionsSheet != null
-            ? (questionsSheet as List<Map<String, dynamic>>)
-                .map((questionJson) =>
-                    EssentielCardData.fromGSheet(questionJson))
-                .where((element) =>
-                    element.question != null &&
-                    element.question!.trim().isNotEmpty)
-                .toList()
-            : <EssentielCardData>[];
       }
     } catch (e) {
+      // A newer load already succeeded: this failure no longer matters
+      if (load < _appliedLoad) return;
       // Try to load from cache if available (web only)
       if (kIsWeb) {
         final cachedData = await _loadCachedDataFromLocalStorage(prefs);
@@ -1479,6 +1453,9 @@ class _GameState extends State<Game> {
         rethrow;
       }
     }
+
+    if (!mounted || load < _appliedLoad) return;
+    _appliedLoad = load;
 
     setState(() {
       _errorWhileLoadingData = null;

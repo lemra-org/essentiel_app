@@ -152,6 +152,9 @@ android {
             }
         }
         debug {
+            // A separate package name, so that a debug build installs alongside
+            // the released app instead of clashing with its signature
+            applicationIdSuffix ".debug"
             // Disable fabric build ID generation for debug builds
 //            ext.enableCrashlytics = false
 //            minifyEnabled true

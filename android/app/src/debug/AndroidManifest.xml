@@ -1,8 +1,13 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Flutter needs it to communicate with the running application
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- Lets debug builds call a local backend over plain HTTP -->
-    <application android:usesCleartextTraffic="true"/>
+    <!-- Lets debug builds call a local backend over plain HTTP. The label tells
+         them apart from the released app -->
+    <application
+        android:label="Essentiel (debug)"
+        android:usesCleartextTraffic="true"
+        tools:replace="android:label"/>
 </manifest>

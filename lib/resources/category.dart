@@ -35,13 +35,4 @@ class QuestionCategory {
         ? Colors.teal
         : ColorUtils.getColorFromHexString(hexColor);
   }
-
-  factory QuestionCategory.fromGSheet(Map<String, dynamic> json) {
-    final categoryName = json['Catégorie'];
-    final hexColor = json['Couleur'];
-    final category = QuestionCategory(
-        categoryName, hexColor != null ? hexColor.toString() : null);
-    CategoryStore.put(categoryName, category);
-    return category;
-  }
 }

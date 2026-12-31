@@ -53,6 +53,7 @@ essentiel-app-*.json
 **/*.keystore
 **/*.jks
 !android/debug.keystore
+!android/ci-release.keystore
 **/*.keystore.properties
 **/key.properties
 

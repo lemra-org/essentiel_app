@@ -104,6 +104,21 @@ flutter run --dart-define BACKEND_API_URL=http://10.0.2.2:8080
 flutter run [-t lib/environments/<mon_environnement.dart>]
 ```
 
+### APK de la CI
+
+Pour tester une version sur un téléphone, télécharger l'artefact `android-apk-*` du workflow « Build » (PR ou `main`). L'application s'installe à côté de l'application publiée :
+
+| Construit depuis | Nom affiché | Identifiant |
+|---|---|---|
+| `main` | Essentiel (main) | `lemrapp.essentiel.ci` |
+| la PR n° 123 | Essentiel (PR #123) | `lemrapp.essentiel.ci` |
+
+Tous les APK de la CI partagent le même identifiant : en installer un remplace le précédent. Android refuse d'installer un APK dont le code de version est inférieur à celui en place (par exemple une branche en retard sur `main`) : désinstaller alors la version de la CI.
+
+Ces APK sont signés avec `android/ci-release.keystore`, une clé volontairement publique : ne jamais s'en servir pour publier. La clé de production n'est utilisée que par la release.
+
+Si un ancien APK de debug de la CI (identifiant `lemrapp.essentiel`) est encore installé, le désinstaller avant d'installer l'application publiée.
+
 ### Compiler avec Docker
 
 Le `Dockerfile` à la racine compile les trois parties du projet, sans SDK installé sur la machine :

@@ -125,6 +125,7 @@ android {
         applicationId "lemrapp.essentiel"
         minSdkVersion flutter.minSdkVersion
         targetSdkVersion 35
+        manifestPlaceholders.appLabel = "Essentiel"
 
         // Fetch the version according to git latest tag and "how far are we from last tag"
         (versionCode, versionName) = getVersionCodeAndName("android")
@@ -147,11 +148,21 @@ android {
 //            proguardFiles 'proguard-rules.pro'
 //            zipAlignEnabled true
             signingConfig signingConfigs.release
+            // CI builds are signed with a public throwaway key: CI gives them
+            // their own package name so they cannot clash with the released app
+            def suffix = System.getenv('APP_ID_SUFFIX')
+            if (suffix) {
+                applicationIdSuffix suffix
+                manifestPlaceholders.appLabel = System.getenv('APP_LABEL') ?: "Essentiel"
+            }
             ndk {
                 debugSymbolLevel 'FULL'
             }
         }
         debug {
+            // A separate package name, so that a debug build installs alongside
+            // the released app instead of clashing with its signature
+            applicationIdSuffix ".debug"
             // Disable fabric build ID generation for debug builds
 //            ext.enableCrashlytics = false
 //            minifyEnabled true

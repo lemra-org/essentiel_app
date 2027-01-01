@@ -410,7 +410,7 @@ class GameState extends State<Game> {
         FilterToggle(
           filter: CardFilter(
             'Tout',
-            scheme.onSurface,
+            dark ? inkOnBlack : ink,
             selected: _categoryListFilter.containsAll(_everything),
           ),
           onPressed: () => _select(_everything),

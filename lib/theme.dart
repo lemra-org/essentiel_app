@@ -48,6 +48,14 @@ ThemeData appTheme(Brightness brightness) {
         ),
     scaffoldBackgroundColor: background,
     visualDensity: VisualDensity.adaptivePlatformDensity,
+    filledButtonTheme: dark
+        ? FilledButtonThemeData(
+            style: FilledButton.styleFrom(
+              backgroundColor: inkOnBlack,
+              foregroundColor: paper,
+            ),
+          )
+        : null,
   );
   // Buttons and menus use the handwritten font too
   final font = GoogleFonts.chilanka().fontFamily;

@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 /// Colours shared with the landing page
 const ink = Color(0xFF1D1A2B);
 const muted = Color(0xFF5D586B);
+
+/// The ink of filled buttons on a black background, where white would glare
+const inkOnBlack = Color(0xFF5E548E);
 const paper = Color(0xFFFFFAF2);
 const rainbow = [
   Color(0xFFF7B900),

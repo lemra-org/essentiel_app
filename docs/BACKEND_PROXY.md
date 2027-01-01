@@ -271,7 +271,7 @@ Then load in Flutter - adds complexity without much benefit.
 ```dockerfile
 # ❌ Would need separate builds for dev/prod
 ARG BACKEND_URL
-RUN flutter build web -Dbackend.url=${BACKEND_URL}
+RUN flutter build web --no-web-resources-cdn -Dbackend.url=${BACKEND_URL}
 ```
 
 With nginx proxy, one build works everywhere.

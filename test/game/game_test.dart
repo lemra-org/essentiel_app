@@ -150,31 +150,60 @@ void main() {
     expect(find.byType(PlayCard), findsOneWidget);
   });
 
-  gameTest('filters leave cards out, and are remembered', phone, (
+  Finder filter(String name) => find.widgetWithText(OutlinedButton, name);
+
+  Future<void> press(
+    WidgetTester tester,
+    String name, {
+    bool long = false,
+  }) async {
+    await tester.ensureVisible(filter(name));
+    await tester.pumpAndSettle();
+    long
+        ? await tester.longPress(filter(name))
+        : await tester.tap(filter(name));
+    await tester.pumpAndSettle();
+  }
+
+  Set<String?> questions(WidgetTester tester) =>
+      state(tester).pool.map((c) => c.question).toSet();
+
+  const all = {'Vie un', 'Vie parents', 'Service un'};
+
+  gameTest('one tap picks a single filter, and more can be added', phone, (
     tester,
   ) async {
-    // A category left out still gives the cards for parents, if those are in
-    await tester.ensureVisible(find.widgetWithText(OutlinedButton, 'Vie'));
-    await tap(tester, find.widgetWithText(OutlinedButton, 'Vie'));
-    expect(state(tester).pool.map((c) => c.question), {
-      'Vie parents',
-      'Service un',
-    });
-
+    await press(tester, 'Service');
+    expect(questions(tester), {'Service un'});
     final prefs = await SharedPreferences.getInstance();
-    expect(
-      prefs.getStringList(CATEGORY_FILTER_PREF_KEY),
-      unorderedEquals(['Service', 'Parents', 'Couples']),
-    );
+    expect(prefs.getStringList(CATEGORY_FILTER_PREF_KEY), ['Service']);
+
+    await press(tester, 'Parents');
+    expect(questions(tester), {'Service un', 'Vie parents'});
+
+    await press(tester, 'Tout');
+    expect(questions(tester), all);
   });
 
-  gameTest('there is always a card left to draw', const Size(1280, 800), (
+  gameTest('removing the last filter brings everything back', phone, (
     tester,
   ) async {
-    for (final name in ['Vie', 'Parents', 'Couples', 'Service']) {
-      await tap(tester, find.widgetWithText(OutlinedButton, name));
-    }
-    expect(state(tester).pool.map((c) => c.question), ['Service un']);
+    await press(tester, 'Service');
+    await press(tester, 'Service');
+    expect(questions(tester), all);
+  });
+
+  gameTest('a long press leaves a single category out', phone, (tester) async {
+    await press(tester, 'Service', long: true);
+    expect(questions(tester), {'Vie un', 'Vie parents'});
+  });
+
+  gameTest('tapping what is already selected keeps the cards drawn', phone, (
+    tester,
+  ) async {
+    await tap(tester, find.text('Tirer une carte'));
+    await press(tester, 'Tout');
+    expect(find.byType(PlayCard), findsOneWidget);
   });
 
   // Overflows fail the test

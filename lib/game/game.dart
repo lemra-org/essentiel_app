@@ -17,7 +17,7 @@ import 'package:essentiel/services/backend_api_service.dart';
 import 'package:essentiel/services/card_cache.dart';
 import 'package:essentiel/services/card_snapshot.dart';
 import 'package:essentiel/utils.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, setEquals;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 import 'package:shake/shake.dart';
@@ -154,8 +154,10 @@ class GameState extends State<Game> {
   });
 
   Future<void> _select(Set<String> filter) async {
-    // There must be something left to draw
-    if (_filter(filter).isEmpty) return;
+    // There must be something left to draw: otherwise, back to everything
+    if (_filter(filter).isEmpty) filter = _everything;
+    // Nothing changes: keep the cards drawn so far
+    if (setEquals(filter, _categoryListFilter)) return;
     setState(() {
       _categoryListFilter = filter;
       _deck.reset();
@@ -397,6 +399,15 @@ class GameState extends State<Game> {
             ),
           );
     final filters = <Widget>[
+      if (_categoryList.isNotEmpty)
+        FilterToggle(
+          filter: CardFilter(
+            'Tout',
+            ink,
+            selected: _categoryListFilter.containsAll(_everything),
+          ),
+          onPressed: () => _select(_everything),
+        ),
       for (final filter in essentials) _buildFilter(filter),
       if (essentials.isNotEmpty && others.isNotEmpty) separator,
       for (final filter in others) _buildFilter(filter),
@@ -531,11 +542,9 @@ class GameState extends State<Game> {
 
   Widget _buildFilter(CardFilter filter) => FilterToggle(
     filter: filter,
-    onPressed: () => _select(
-      filter.selected
-          ? _categoryListFilter.difference({filter.name})
-          : _categoryListFilter.union({filter.name}),
-    ),
+    onPressed: () =>
+        _select(tapFilter(_categoryListFilter, filter.name, _everything)),
+    onLongPress: () => _select(toggleFilter(_categoryListFilter, filter.name)),
   );
 
   Widget _buildMenu() => PopupMenuButton<VoidCallback>(

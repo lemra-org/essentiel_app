@@ -1,6 +1,17 @@
 import 'package:essentiel/resources/palette.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// What a tap on [name] selects: that filter alone while everything is
+/// selected, as the usual wish is to pick one. After that, taps add and remove.
+Set<String> tapFilter(Set<String> selected, String name, Set<String> all) =>
+    selected.containsAll(all) ? {name} : toggleFilter(selected, name);
+
+/// Adds or removes [name], leaving the others as they are
+Set<String> toggleFilter(Set<String> selected, String name) =>
+    selected.contains(name)
+    ? selected.difference({name})
+    : selected.union({name});
+
 // The five essentials, which come first. By name, as the sheet spells them
 const _essentials = {
   'evangelisation',
@@ -81,10 +92,12 @@ class FilterToggle extends StatelessWidget {
     super.key,
     required this.filter,
     required this.onPressed,
+    this.onLongPress,
   });
 
   final CardFilter filter;
   final VoidCallback onPressed;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -95,6 +108,7 @@ class FilterToggle extends StatelessWidget {
       toggled: selected,
       child: OutlinedButton(
         onPressed: onPressed,
+        onLongPress: onLongPress,
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(0, 44),
           padding: const EdgeInsets.symmetric(horizontal: 14),

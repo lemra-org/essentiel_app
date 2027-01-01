@@ -8,7 +8,7 @@ Cette application est développée et maintenue bénévolement pour la paroisse 
 
 ## Aperçu
 
-<img src="deployment/google_play/screenshots/phone/screen-0.png" alt="Preview" style="height: 530px; width:212px;"/>
+<img src="docs/screenshot.png" alt="Une carte tirée, avec les filtres par catégorie" width="300"/>
 
 Cette application est basée sur le kit de développement [Flutter](https://flutter.dev/),
 dans le but de faciliter le développement et d'être multi-plateforme.

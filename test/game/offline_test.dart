@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:essentiel/env.dart';
 import 'package:essentiel/game/game.dart';
+import 'package:essentiel/game/play_card.dart';
 import 'package:essentiel/services/card_cache.dart';
 import 'package:essentiel/services/card_snapshot.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,11 +13,14 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-CardSnapshot snapshot(List<String> questions) => CardSnapshot([
-      {'name': 'Vie', 'color': '#ff0000'}
-    ], [
-      for (final q in questions) {'question': q, 'category': 'Vie'}
-    ]);
+CardSnapshot snapshot(List<String> questions) => CardSnapshot(
+  [
+    {'name': 'Vie', 'color': '#ff0000'},
+  ],
+  [
+    for (final q in questions) {'question': q, 'category': 'Vie'},
+  ],
+);
 
 /// A backend that can be unreachable, or slow
 class FakeServer {
@@ -42,17 +46,25 @@ class FakeServer {
 
 Future<void> wait(WidgetTester tester, Duration duration) async {
   // Background animations never settle: advance the clock by hand
-  for (var t = Duration.zero;
-      t < duration;
-      t += const Duration(milliseconds: 100)) {
+  for (
+    var t = Duration.zero;
+    t < duration;
+    t += const Duration(milliseconds: 100)
+  ) {
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
 
+/// The questions that can be drawn
 Set<String?> shownQuestions(WidgetTester tester) => tester
-    .widgetList<EssentielCardWidget>(find.byType(EssentielCardWidget))
-    .map((card) => card.cardData!.question)
+    .state<GameState>(find.byType(Game))
+    .pool
+    .map((card) => card.question)
     .toSet();
+
+/// The question of the card on the table
+String openQuestion(WidgetTester tester) =>
+    tester.widget<PlayCard>(find.byType(PlayCard)).card.question!;
 
 void main() {
   setUp(() {
@@ -60,14 +72,17 @@ void main() {
     SharedPreferences.setMockInitialValues({'isFirstLaunch': false});
   });
 
-  void gameTest(String description,
-      Future<void> Function(WidgetTester, FakeServer) body) {
+  void gameTest(
+    String description,
+    Future<void> Function(WidgetTester, FakeServer) body,
+  ) {
     testWidgets(description, (tester) async {
       // Shake detection has no sensors to listen to here
       for (final channel in ['method', 'accelerometer']) {
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-            MethodChannel('dev.fluttercommunity.plus/sensors/$channel'),
-            (call) async => null);
+          MethodChannel('dev.fluttercommunity.plus/sensors/$channel'),
+          (call) async => null,
+        );
       }
       final server = FakeServer();
       await http.runWithClient(() async {
@@ -97,16 +112,20 @@ void main() {
     expect(shownQuestions(tester), {'Saved'});
   });
 
-  gameTest('offline on first launch, the bundled cards are shown',
-      (tester, server) async {
+  gameTest('offline on first launch, the bundled cards are shown', (
+    tester,
+    server,
+  ) async {
     await start(tester);
     expect(shownQuestions(tester).length, greaterThan(1));
   });
 
   final banner = find.textContaining('Hors ligne');
 
-  gameTest('a banner shows while offline, and leaves once back online',
-      (tester, server) async {
+  gameTest('a banner shows while offline, and leaves once back online', (
+    tester,
+    server,
+  ) async {
     // Same cards on both sides: the banner must go even if nothing changes
     await CardCache.save(server.cards);
     await start(tester);
@@ -134,8 +153,10 @@ void main() {
     expect((await CardCache.load()).encode(), server.cards.encode());
   });
 
-  gameTest('the cards are updated when the app is resumed',
-      (tester, server) async {
+  gameTest('the cards are updated when the app is resumed', (
+    tester,
+    server,
+  ) async {
     await CardCache.save(snapshot(['Saved']));
     await start(tester);
 
@@ -159,15 +180,20 @@ void main() {
     expect(shownQuestions(tester), {'From server'});
   });
 
-  gameTest('cards that cannot be shown do not replace the saved ones',
-      (tester, server) async {
+  gameTest('cards that cannot be shown do not replace the saved ones', (
+    tester,
+    server,
+  ) async {
     await CardCache.save(snapshot(['Saved']));
     server.online = true;
-    server.cards = CardSnapshot([
-      {'name': 'Vie', 'color': '#ff0000'}
-    ], [
-      {'question': 'Orphan', 'category': 'Unknown'}
-    ]);
+    server.cards = CardSnapshot(
+      [
+        {'name': 'Vie', 'color': '#ff0000'},
+      ],
+      [
+        {'question': 'Orphan', 'category': 'Unknown'},
+      ],
+    );
 
     await start(tester);
 
@@ -175,24 +201,28 @@ void main() {
     expect((await CardCache.load()).encode(), snapshot(['Saved']).encode());
   });
 
-  gameTest('saved cards that cannot be shown give way to the bundled ones',
-      (tester, server) async {
+  gameTest('saved cards that cannot be shown give way to the bundled ones', (
+    tester,
+    server,
+  ) async {
     await CardCache.save(CardSnapshot([], []));
     await start(tester);
     expect(shownQuestions(tester).length, greaterThan(1));
   });
 
-  gameTest('the banner shows as soon as saved cards stand in for a slow server',
-      (tester, server) async {
-    server.online = true;
-    server.delay = const Duration(seconds: 10);
+  gameTest(
+    'the banner shows as soon as saved cards stand in for a slow server',
+    (tester, server) async {
+      server.online = true;
+      server.delay = const Duration(seconds: 10);
 
-    await start(tester);
-    expect(banner, findsOneWidget);
+      await start(tester);
+      expect(banner, findsOneWidget);
 
-    await wait(tester, const Duration(seconds: 20));
-    expect(banner, findsNothing);
-  });
+      await wait(tester, const Duration(seconds: 20));
+      expect(banner, findsNothing);
+    },
+  );
 
   gameTest('retries skip the browser cache', (tester, server) async {
     await start(tester);
@@ -203,8 +233,10 @@ void main() {
     expect(server.requests.every((uri) => uri.query.isNotEmpty), isTrue);
   });
 
-  gameTest('a retry does not override a reload asked by the player',
-      (tester, server) async {
+  gameTest('a retry does not override a reload asked by the player', (
+    tester,
+    server,
+  ) async {
     await CardCache.save(snapshot(['Saved']));
     await start(tester);
     server.online = true;
@@ -220,41 +252,19 @@ void main() {
     expect(shownQuestions(tester), {'Reloaded'});
   });
 
-  gameTest('a card picked as an update arrives is the one that opens',
-      (tester, server) async {
-    await CardCache.save(snapshot(['One', 'Two', 'Three']));
-    await start(tester);
-    final cards = find.byType(EssentielCardWidget);
-    final picked = tester.widgetList<EssentielCardWidget>(cards).last;
-    final question = picked.cardData!.question!;
-
-    // The others are removed while the list is still scrolling to the card
-    server.online = true;
-    server.cards = snapshot([question]);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    await tester.tap(cards.last);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await wait(tester, const Duration(seconds: 2));
-
-    expect(find.text(question), findsOneWidget);
-  });
-
   gameTest('an update leaves the open card open', (tester, server) async {
     await CardCache.save(snapshot(['One', 'Two']));
     await start(tester);
-    await tester.tap(find.byType(EssentielCardWidget).first);
+    await tester.tap(find.text('Tirer une carte'));
     await wait(tester, const Duration(seconds: 2));
-    final open = tester
-        .widgetList<EssentielCardWidget>(find.byType(EssentielCardWidget))
-        .firstWhere((card) => card.selected!)
-        .cardData!
-        .question!;
+    final open = openQuestion(tester);
 
     server.online = true;
     server.cards = snapshot(['One', 'Two', 'Three']);
     await wait(tester, const Duration(seconds: 31));
 
     expect(shownQuestions(tester), {'One', 'Two', 'Three'});
-    expect(find.text(open), findsOneWidget);
+    expect(openQuestion(tester), open);
+    expect(find.text('2 cartes restantes'), findsOneWidget);
   });
 }

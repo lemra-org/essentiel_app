@@ -58,6 +58,8 @@ The active environment is passed to `main()` and stored in `lib/env.dart` as a g
 4. Cards are rendered, filtered by category, and stored preferences are persisted via `shared_preferences`
 5. If the backend does not answer, the app shows the last list it saved, or else `assets/data/cards.json`, and keeps retrying in the background. Run `tool/update_bundled_cards.sh` before a release to refresh that file.
 
+Flutter no longer generates a service worker: `web/offline_worker.js` is what lets the web app open offline. Web release builds pass `--no-web-resources-cdn` so that the rendering engine is served by the app and saved with it.
+
 ### Key Directories
 
 - `lib/game/` — Core game UI: card display, category selector, main game screen

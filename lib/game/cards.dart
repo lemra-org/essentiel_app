@@ -1,7 +1,7 @@
 import 'package:essentiel/resources/category.dart';
 import 'package:flip_card/flip_card.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class EssentielCardData {
   final QuestionCategory? category;

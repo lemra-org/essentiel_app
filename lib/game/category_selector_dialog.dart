@@ -1,7 +1,7 @@
 import 'dart:collection';
 
 import 'package:essentiel/resources/layout.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 
 typedef CategorySelectorDialogCallback = void Function(

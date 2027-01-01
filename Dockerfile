@@ -35,7 +35,7 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Flutter SDK
-ENV FLUTTER_VERSION=3.22.3
+ENV FLUTTER_VERSION=3.50.4
 RUN git clone https://github.com/flutter/flutter.git /flutter && \
     cd /flutter && \
     git checkout ${FLUTTER_VERSION} && \
@@ -70,7 +70,7 @@ RUN curl -fsSL -o /tmp/tools.zip \
     rm /tmp/tools.zip && \
     yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null && \
     "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-        "platform-tools" "platforms;android-35" "build-tools;34.0.0"
+        "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
 COPY pubspec.yaml pubspec.lock ./
 RUN flutter pub get
@@ -148,6 +148,7 @@ RUN echo "Building version: $VERSION_NAME (code: $VERSION_CODE)" && \
         --release \
         --base-href="/" \
         --tree-shake-icons \
+        --no-web-resources-cdn \
         --build-name="$VERSION_NAME" \
         --build-number="$VERSION_CODE" \
         -t lib/environments/web_${BUILD_ENV}.dart

@@ -19,7 +19,7 @@ import 'package:essentiel/utils.dart';
 import 'package:essentiel/widgets/animated_background.dart';
 import 'package:essentiel/widgets/animated_wave.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_speed_dial/flutter_speed_dial.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
@@ -121,7 +121,7 @@ class _GameState extends State<Game> {
     // Only enable shake detection on native platforms (not web)
     // Web browsers have limited sensor access and require HTTPS + permissions
     if (!kIsWeb) {
-      ShakeDetector.autoStart(onPhoneShake: () {
+      ShakeDetector.autoStart(onPhoneShake: (_) {
         _randomDraw();
       });
     }

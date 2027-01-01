@@ -1,7 +1,7 @@
 import 'dart:collection';
 
 import 'package:essentiel/utils.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 const CATEGORY_FILTER_PREF_KEY = "categories_selected";
 

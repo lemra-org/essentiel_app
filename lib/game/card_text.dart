@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The scrollable part of the open card. A scrollbar stays visible whenever
 /// there is more to read, as nothing else would tell.

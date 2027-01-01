@@ -55,7 +55,7 @@ flutter build appbundle --release -t "lib/environments/${BUILD_ENV:-prod}.dart"
 [tasks."build:web"]
 description = "Build the web app (BUILD_ENV=dev|prod, default prod)"
 depends = ["deps"]
-run = 'flutter build web --release -t "lib/environments/web_${BUILD_ENV:-prod}.dart"'
+run = 'flutter build web --release --no-web-resources-cdn -t "lib/environments/web_${BUILD_ENV:-prod}.dart"'
 
 # --- Backend API -------------------------------------------------------------
 

@@ -23,40 +23,33 @@ class FilterToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final selected = filter.selected;
+    // Selected: filled with its colour and ticked. Left out: a faint outline
+    final foreground = selected ? textOn(filter.color) : muted;
     return Semantics(
       toggled: selected,
       child: OutlinedButton(
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(0, 44),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          backgroundColor: selected ? Colors.white : Colors.transparent,
-          foregroundColor: selected ? ink : muted,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          backgroundColor: selected ? filter.color : Colors.transparent,
+          foregroundColor: foreground,
           side: BorderSide(
             color: selected ? ink : const Color(0xFFB9B3C4),
-            width: 2,
+            width: selected ? 2 : 1,
           ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 12,
-              height: 12,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: filter.color,
-              ),
+            Icon(
+              selected ? Icons.check : Icons.circle_outlined,
+              size: 18,
+              color: selected ? foreground : filter.color,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             Flexible(
-              child: Text(
-                filter.name,
-                style: TextStyle(
-                  fontSize: 16,
-                  decoration: selected ? null : TextDecoration.lineThrough,
-                ),
-              ),
+              child: Text(filter.name, style: const TextStyle(fontSize: 16)),
             ),
           ],
         ),

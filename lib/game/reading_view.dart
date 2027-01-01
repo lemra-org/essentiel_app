@@ -14,9 +14,10 @@ class ReadingView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = card.category!.color!;
+    final scheme = Theme.of(context).colorScheme;
     final large = MediaQuery.of(context).size.shortestSide >= 600;
     return Material(
-      color: Colors.white,
+      color: scheme.surfaceContainerLowest,
       // The colour band stays below the status bar, where it can be seen
       child: SafeArea(
         bottom: false,
@@ -38,9 +39,9 @@ class ReadingView extends StatelessWidget {
                               children: [
                                 Text(
                                   card.category!.title!,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 20,
-                                    color: muted,
+                                    color: scheme.onSurfaceVariant,
                                   ),
                                 ),
                                 const SizedBox(height: 28),
@@ -55,7 +56,10 @@ class ReadingView extends StatelessWidget {
                                           : [40, 34, 28],
                                     ),
                                     height: 1.4,
-                                    color: readableOnWhite(color),
+                                    color: readableOn(
+                                      color,
+                                      scheme.surfaceContainerLowest,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -70,8 +74,8 @@ class ReadingView extends StatelessWidget {
                         onPressed: onClose,
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(140, 52),
-                          foregroundColor: ink,
-                          side: const BorderSide(color: ink, width: 2),
+                          foregroundColor: scheme.onSurface,
+                          side: BorderSide(color: scheme.onSurface, width: 2),
                         ),
                         child: const Text(
                           'Fermer',

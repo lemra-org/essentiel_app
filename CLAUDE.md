@@ -35,6 +35,8 @@ flutter build appbundle --release -t lib/environments/prod.dart
 
 Flutter version is pinned in `.tool-versions` (also in the `Dockerfile`). Widgets come from `package:material_ui`, not `package:flutter/material.dart`.
 
+There is a light and a dark theme (`lib/theme.dart`, chosen in the Preferences dialog). Take colours from `Theme.of(context).colorScheme`, not constants, and give any black artwork a `_dark` variant.
+
 ## Architecture
 
 This is a Flutter quiz/card game app for Essentiel sharing groups. Cards come from a **Google Sheets spreadsheet**, served by the Go backend in `backend-api/`, and are drawn one at a time from a deck.

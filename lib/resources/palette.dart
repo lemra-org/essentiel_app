@@ -20,12 +20,15 @@ double contrast(Color a, Color b) {
       : (second + 0.05) / (first + 0.05);
 }
 
-/// [color], darkened as much as needed to be read on white. Category colours
-/// come from the sheet, so any colour must do.
-Color readableOnWhite(Color color) {
+/// [color], darkened or lightened as much as needed to be read on [background].
+/// Category colours come from the sheet, so any colour must do.
+Color readableOn(Color color, Color background) {
+  final towards = background.computeLuminance() > 0.5
+      ? Colors.black
+      : Colors.white;
   var result = color;
-  for (var t = 0.1; contrast(result, Colors.white) < 4.5 && t <= 1; t += 0.1) {
-    result = Color.lerp(color, Colors.black, t)!;
+  for (var t = 0.1; contrast(result, background) < 4.5 && t <= 1; t += 0.1) {
+    result = Color.lerp(color, towards, t)!;
   }
   return result;
 }

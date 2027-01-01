@@ -34,6 +34,12 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#fffaf2">
 
+  <!-- The background while the app loads, as the device's theme has it -->
+  <style>
+    body { background: #fffaf2; }
+    @media (prefers-color-scheme: dark) { body { background: #000; } }
+  </style>
+
   <script>
     // Offline support, see offline_worker.js
     if ('serviceWorker' in navigator) {

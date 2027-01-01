@@ -1,4 +1,5 @@
 import 'package:essentiel/main.dart';
+import 'package:essentiel/theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -29,6 +30,8 @@ class Env {
     //Force portrait-mode
     await SystemChrome.setPreferredOrientations(
         [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
+    // Before the first frame, which would otherwise flash the other theme
+    await loadThemeMode();
     runApp(MyApp(this));
   }
 

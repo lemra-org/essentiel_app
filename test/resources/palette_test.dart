@@ -11,10 +11,13 @@ void main() {
       Colors.black,
       Colors.yellow,
     ]) {
-      expect(
-        contrast(readableOnWhite(color), Colors.white),
-        greaterThanOrEqualTo(4.5),
-      );
+      // On a light card and on a dark one
+      for (final card in [Colors.white, const Color(0xFF17151F)]) {
+        expect(
+          contrast(readableOn(color, card), card),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
       expect(contrast(textOn(color), color), greaterThanOrEqualTo(4));
     }
   });

@@ -102,8 +102,11 @@ class FilterToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final selected = filter.selected;
+    final scheme = Theme.of(context).colorScheme;
     // Selected: filled with its colour and ticked. Left out: a faint outline
-    final foreground = selected ? textOn(filter.color) : muted;
+    final foreground = selected
+        ? textOn(filter.color)
+        : scheme.onSurfaceVariant;
     return Semantics(
       toggled: selected,
       child: OutlinedButton(
@@ -115,7 +118,7 @@ class FilterToggle extends StatelessWidget {
           backgroundColor: selected ? filter.color : Colors.transparent,
           foregroundColor: foreground,
           side: BorderSide(
-            color: selected ? ink : const Color(0xFFB9B3C4),
+            color: selected ? scheme.onSurface : scheme.outlineVariant,
             width: selected ? 2 : 1,
           ),
         ),

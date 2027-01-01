@@ -10,19 +10,22 @@ import 'package:material_ui/material_ui.dart';
 const _designWidth = 292.0;
 const _radius = 22.0;
 
-BoxDecoration _cardDecoration(Color color, {double elevation = 1}) =>
-    BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(_radius),
-      border: Border.all(color: ink, width: 2),
-      boxShadow: [
-        BoxShadow(
-          color: ink.withValues(alpha: 0.16),
-          blurRadius: 30 * elevation,
-          offset: Offset(0, 16 * elevation),
-        ),
-      ],
-    );
+BoxDecoration _cardDecoration(
+  ColorScheme scheme, {
+  Color? color,
+  double elevation = 1,
+}) => BoxDecoration(
+  color: color ?? scheme.surfaceContainerLowest,
+  borderRadius: BorderRadius.circular(_radius),
+  border: Border.all(color: scheme.outline, width: 2),
+  boxShadow: [
+    BoxShadow(
+      color: ink.withValues(alpha: 0.16),
+      blurRadius: 30 * elevation,
+      offset: Offset(0, 16 * elevation),
+    ),
+  ],
+);
 
 /// [face] on top of the fanned pile, as large as the space allows
 class CardPile extends StatelessWidget {
@@ -33,6 +36,8 @@ class CardPile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
     return LayoutBuilder(
       builder: (context, constraints) {
         // The margins leave room for the corners of the fanned cards
@@ -48,14 +53,18 @@ class CardPile extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                for (final (angle, color) in const [
-                  (-0.12, Color(0xFFF4E9D8)),
-                  (0.09, Color(0xFFFBF2E3)),
+                for (final (angle, color) in [
+                  (-0.12, Color(dark ? 0xFF0D0C12 : 0xFFF4E9D8)),
+                  (0.09, Color(dark ? 0xFF121018 : 0xFFFBF2E3)),
                 ])
                   Transform.rotate(
                     angle: angle,
                     child: DecoratedBox(
-                      decoration: _cardDecoration(color, elevation: 0.5),
+                      decoration: _cardDecoration(
+                        scheme,
+                        color: color,
+                        elevation: 0.5,
+                      ),
                     ),
                   ),
                 face,
@@ -78,7 +87,7 @@ class BlankFace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: _cardDecoration(Colors.white),
+      decoration: _cardDecoration(Theme.of(context).colorScheme),
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
@@ -97,7 +106,7 @@ class BlankFace extends StatelessWidget {
 }
 
 /// The icon telling who a card is for, or that it asks about one's mood
-Widget? cardBadge(EssentielCardData card, double scale) {
+Widget? cardBadge(EssentielCardData card, double scale, {required bool dark}) {
   if (card.isForParentChild) {
     return FaIcon(
       FontAwesomeIcons.childReaching,
@@ -107,9 +116,9 @@ Widget? cardBadge(EssentielCardData card, double scale) {
   }
   if (card.isForParents || card.isForCouples) {
     return Image.asset(
-      card.isForParents
-          ? 'assets/images/family.png'
-          : 'assets/images/couple.png',
+      // Their black lines would not show on a dark card
+      'assets/images/${card.isForParents ? 'family' : 'couple'}'
+      '${dark ? '_dark' : ''}.png',
       height: 52 * scale,
       width: 52 * scale,
     );
@@ -148,11 +157,13 @@ class PlayCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = card.category!.color!;
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
 
     return GestureDetector(
       onTap: onNext,
       child: DecoratedBox(
-        decoration: _cardDecoration(Colors.white),
+        decoration: _cardDecoration(Theme.of(context).colorScheme),
         child: Padding(
           padding: const EdgeInsets.all(2),
           child: ClipRRect(
@@ -164,7 +175,7 @@ class PlayCard extends StatelessWidget {
                   constraints.maxWidth / _designWidth,
                   max(0.7, constraints.maxHeight / 420),
                 );
-                final badge = cardBadge(card, scale);
+                final badge = cardBadge(card, scale, dark: dark);
                 // A phone in landscape: the icon scrolls along with the text
                 final short = constraints.maxHeight < 300;
                 final question = Text(
@@ -176,7 +187,7 @@ class PlayCard extends StatelessWidget {
                       scale * questionSize(card.question!, sizes: [30, 25, 21]),
                     ),
                     height: 1.45,
-                    color: readableOnWhite(color),
+                    color: readableOn(color, scheme.surfaceContainerLowest),
                   ),
                 );
                 return Column(
@@ -213,8 +224,8 @@ class PlayCard extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: color,
-                        border: const Border(
-                          top: BorderSide(color: ink, width: 2),
+                        border: Border(
+                          top: BorderSide(color: scheme.outline, width: 2),
                         ),
                       ),
                       child: Text(

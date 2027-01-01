@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:essentiel/resources/layout.dart';
+import 'package:essentiel/theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -24,17 +25,17 @@ Future<Null> showAppAboutDialog(BuildContext context) async {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Image.asset("assets/images/essentiel_logo.svg.png",
+                Image.asset(logoAsset(context),
                     fit: BoxFit.scaleDown, width: 130.0, cacheWidth: 260),
                 SizedBox(height: 16.0),
                 Text(
                   packageInfo.version,
-                  style: TextStyle(fontSize: 32.0, color: Colors.grey[600]),
+                  style: TextStyle(fontSize: 32.0, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
                 SizedBox(height: 24.0),
                 Text(
                   '© $copyrightYears',
-                  style: TextStyle(fontSize: 28.0, color: Colors.grey[600]),
+                  style: TextStyle(fontSize: 28.0, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
                 SizedBox(height: 32.0),
                 Text(
@@ -62,7 +63,7 @@ Future<Null> showAppAboutDialog(BuildContext context) async {
     showAboutDialog(
       context: context,
       applicationVersion: packageInfo.version,
-      applicationIcon: Image.asset("assets/images/essentiel_logo.svg.png",
+      applicationIcon: Image.asset(logoAsset(context),
           fit: BoxFit.scaleDown, width: 65.0, cacheWidth: 130),
       applicationLegalese: '© $copyrightYears',
       children: <Widget>[

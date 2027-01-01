@@ -38,6 +38,16 @@
     // The value below is injected by flutter build, do not touch.
     const serviceWorkerVersion = null;
   </script>
+  <script>
+    // Flutter's service worker only saves the start page when a request for it
+    // goes through the worker, which is not there yet on a first visit: without
+    // this, the app cannot open offline until it has been visited twice.
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        fetch('./').catch(function () {});
+      });
+    }
+  </script>
   <!-- This script adds the flutter initialization JS code -->
   <script src="flutter_bootstrap.js" async></script>
 </head>

@@ -1,6 +1,6 @@
 import 'dart:collection';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:essentiel/resources/layout.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 
@@ -38,6 +38,8 @@ class _CategorySelectorDialogState extends State<CategorySelectorDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final large = context.largeSizes;
+
     return AlertDialog(
       title: widget.title,
       content: SizedBox(
@@ -66,11 +68,11 @@ class _CategorySelectorDialogState extends State<CategorySelectorDialog> {
                       selectedItems!.addAll(widget.all!);
                     });
                   },
-                  icon: Icon(Icons.check_box, size: 20.0),
+                  icon: Icon(Icons.check_box, size: large ? 36.0 : 20.0),
                   label: Text(
                     'Toutes',
                     style: TextStyle(
-                        fontSize: kIsWeb ? 36.0 : 16.0,
+                        fontSize: large ? 36.0 : 16.0,
                         fontWeight: FontWeight.w600),
                   ),
                   style: TextButton.styleFrom(
@@ -91,11 +93,11 @@ class _CategorySelectorDialogState extends State<CategorySelectorDialog> {
                       selectedItems!.clear();
                     });
                   },
-                  icon: Icon(Icons.clear, size: 20.0),
+                  icon: Icon(Icons.clear, size: large ? 36.0 : 20.0),
                   label: Text(
                     'Aucune',
                     style: TextStyle(
-                        fontSize: kIsWeb ? 36.0 : 16.0,
+                        fontSize: large ? 36.0 : 16.0,
                         fontWeight: FontWeight.w600),
                   ),
                   style: TextButton.styleFrom(
@@ -135,7 +137,7 @@ class _CategorySelectorDialogState extends State<CategorySelectorDialog> {
                       label: Text(
                         element,
                         style: TextStyle(
-                          fontSize: kIsWeb ? 44.0 : 16.0,
+                          fontSize: large ? 44.0 : 16.0,
                           color: widget.textColorProvider != null
                               ? widget.textColorProvider!(element, isSelected)
                               : null,
@@ -156,7 +158,7 @@ class _CategorySelectorDialogState extends State<CategorySelectorDialog> {
           child: Text(
             'Annuler'.toUpperCase(),
             style: TextStyle(
-                fontSize: kIsWeb ? 36.0 : 16.0, fontWeight: FontWeight.bold),
+                fontSize: large ? 36.0 : 16.0, fontWeight: FontWeight.bold),
           ),
           style: TextButton.styleFrom(foregroundColor: Colors.blue),
         ),
@@ -177,7 +179,7 @@ class _CategorySelectorDialogState extends State<CategorySelectorDialog> {
         //   },
         //   child: Text(
         //       'Tout ${selectedItems?.isEmpty ?? true ? '' : 'dé'}sélectionner',
-        //       style: TextStyle(fontSize: kIsWeb ? 36.0 : 16.0, fontWeight: FontWeight.bold),),
+        //       style: TextStyle(fontSize: large ? 36.0 : 16.0, fontWeight: FontWeight.bold),),
         // ),
         TextButton(
           onPressed: () {
@@ -189,7 +191,7 @@ class _CategorySelectorDialogState extends State<CategorySelectorDialog> {
                   gravity: ToastGravity.SNACKBAR,
                   backgroundColor: Colors.red,
                   textColor: Colors.white,
-                  fontSize: kIsWeb ? 36.0 : 16.0);
+                  fontSize: large ? 36.0 : 16.0);
             } else {
               if (selectedItems != null && widget.callback != null) {
                 widget.callback!(selectedItems!.toList(growable: false));
@@ -200,7 +202,7 @@ class _CategorySelectorDialogState extends State<CategorySelectorDialog> {
           child: Text(
             'Appliquer'.toUpperCase(),
             style: TextStyle(
-                fontSize: kIsWeb ? 36.0 : 16.0, fontWeight: FontWeight.bold),
+                fontSize: large ? 36.0 : 16.0, fontWeight: FontWeight.bold),
           ),
           style: TextButton.styleFrom(foregroundColor: Colors.blue),
         ),

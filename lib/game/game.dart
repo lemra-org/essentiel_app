@@ -6,10 +6,15 @@ import 'dart:ui';
 import 'package:animated_widgets/animated_widgets.dart';
 import 'package:essentiel/about.dart';
 import 'package:essentiel/env.dart';
+import 'package:essentiel/game/card_text.dart';
 import 'package:essentiel/game/cards.dart';
 import 'package:essentiel/game/category_selector_dialog.dart';
+import 'package:essentiel/game/deck.dart';
 import 'package:essentiel/resources/category.dart';
+import 'package:essentiel/resources/layout.dart';
 import 'package:essentiel/services/backend_api_service.dart';
+import 'package:essentiel/services/card_cache.dart';
+import 'package:essentiel/services/card_snapshot.dart';
 import 'package:essentiel/utils.dart';
 import 'package:essentiel/widgets/animated_background.dart';
 import 'package:essentiel/widgets/animated_wave.dart';
@@ -38,6 +43,11 @@ const _errorTimeout =
 const _errorAccess = "Impossible d'accéder à la feuille de calcul.";
 const _errorGeneric = "Erreur lors du chargement des questions.";
 
+// How long the first load waits for the server before showing the saved cards
+const _serverPatience = Duration(seconds: 3);
+// How often to try the server again while showing saved cards
+const _retryInterval = Duration(seconds: 30);
+
 //Inpiration from https://dribbble.com/shots/7696045-Tarot-App-Design
 class Game extends StatefulWidget {
   @override
@@ -61,6 +71,12 @@ class _GameState extends State<Game> {
   int _startedLoads = 0;
   int _appliedLoad = 0;
   bool _showDealingAnimation = false;
+  // The cards on screen, to tell whether the server has anything new
+  String? _shownSnapshot;
+  // Running while the cards on screen may be outdated
+  Timer? _retryTimer;
+  bool _isRetrying = false;
+  AppLifecycleListener? _lifecycleListener;
   int? _previousIndex; // Track previous card for animation logic
 
   final ItemScrollController itemScrollController = ItemScrollController();
@@ -76,6 +92,10 @@ class _GameState extends State<Game> {
     _doShuffleCards = true; // Shuffle cards by default
     _applyFilter = false;
     _isReloading = false;
+    // Connectivity is often back when the player returns to the app
+    _lifecycleListener = AppLifecycleListener(onResume: () {
+      if (_retryTimer != null) _retry();
+    });
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
@@ -108,9 +128,22 @@ class _GameState extends State<Game> {
   }
 
   @override
+  void dispose() {
+    _retryTimer?.cancel();
+    _lifecycleListener?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
+    // Sizes depend on this; the web-specific layout still depends on kIsWeb
+    final large = context.largeSizes;
+    // On the web, the card strip sits below the selected card
+    final webCardListHeight = large ? 150.0 : 80.0;
+    // A phone browser in landscape (the native app is locked to portrait)
+    final shortWeb = kIsWeb && screenHeight < 500;
 
     final categoryValues =
         _categoryList != null ? _categoryList! : <QuestionCategory>[];
@@ -155,7 +188,7 @@ class _GameState extends State<Game> {
               final availableHeight = constraints.maxHeight;
               // On mobile, the horizontal scrollbar is rendered separately as an overlay
               // On web, it remains part of the body layout
-              final cardListHeight = kIsWeb ? 150.0 : 180.0;
+              final cardListHeight = kIsWeb ? webCardListHeight : 180.0;
               final spacerHeight = kIsWeb ? 10.0 : 0.0;
               final cardDisplayHeight = availableHeight - cardListHeight - spacerHeight;
 
@@ -289,6 +322,8 @@ class _GameState extends State<Game> {
                           child: Showcase(
                             key: _cardListShowcaseKey,
                             disposeOnTap: true,
+                            // Below the list, it would cover the buttons
+                            tooltipPosition: TooltipPosition.top,
                             onTargetClick: () {},
                             descTextStyle: TextStyle(fontSize: 20.0),
                             overlayOpacity: 0.6,
@@ -500,16 +535,16 @@ class _GameState extends State<Game> {
         final isTablet = screenWidth >= 600 && screenWidth < 1200;
         final isDesktop = screenWidth >= 1200;
 
-        // Responsive card size: for web, use much larger sizes for readability
+        // Responsive card size: on big web screens, use much larger sizes for readability
         // Allow card to grow beyond initial size if text overflows
         final heightRatio =
-            kIsWeb ? 0.80 : (isMobile ? 0.6 : (isTablet ? 0.65 : 0.7));
-        final minHeight = kIsWeb ? 700.0 : (isMobile ? 500.0 : 550.0);
-        final maxHeight = kIsWeb
+            large ? 0.80 : (isMobile ? 0.6 : (isTablet ? 0.65 : 0.7));
+        final minHeight = large ? 700.0 : (isMobile ? 500.0 : 550.0);
+        final maxHeight = large
             ? screenHeight * 0.85
             : (isMobile ? 500.0 : (isTablet ? 550.0 : 600.0));
-        final aspectRatio = kIsWeb ? 1.3 : (isMobile ? 0.85 : 0.9);
-        final widthCap = kIsWeb
+        final aspectRatio = large ? 1.3 : (isMobile ? 0.85 : 0.9);
+        final widthCap = large
             ? 0.70
             : (isMobile
                 ? 0.9
@@ -523,6 +558,78 @@ class _GameState extends State<Game> {
         final selectedCardWidth = calculatedWidth > screenWidth * widthCap
             ? screenWidth * widthCap
             : calculatedWidth;
+
+        final header = <Widget>[
+            if (cardData?.isForParentChild == true)
+              Padding(
+                padding: const EdgeInsets.only(top: 18.0),
+                child: FaIcon(
+                  FontAwesomeIcons.childReaching,
+                  color: const Color(0xFFF06292),
+                  size: 50.0,
+                ),
+              )
+            else if (cardData?.isForParents == true)
+              Padding(
+                padding: const EdgeInsets.only(top: 18.0),
+                child: Image.asset(
+                  'assets/images/family.png',
+                  fit: BoxFit.scaleDown,
+                  height: 60.0,
+                  width: 60.0,
+                  cacheWidth: 120,
+                  cacheHeight: 120,
+                ),
+              )
+            else if (cardData?.isForCouples == true)
+              Padding(
+                padding: const EdgeInsets.only(top: 18.0),
+                child: Image.asset(
+                  'assets/images/couple.png',
+                  fit: BoxFit.scaleDown,
+                  height: 60.0,
+                  cacheWidth: 120,
+                  cacheHeight: 120,
+                  width: 60.0,
+                ),
+              )
+            else if (cardData?.isForInternalMood == true)
+              Padding(
+                padding: const EdgeInsets.only(top: 18.0),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.wb_sunny,
+                      color: const Color(0xFFF7B900),
+                      size: 40.0,
+                    ),
+                    FaIcon(
+                      FontAwesomeIcons.cloudSun,
+                      color: const Color(0xFFb5a347),
+                      size: 35.0,
+                    ),
+                    FaIcon(
+                      FontAwesomeIcons.cloudSunRain,
+                      color: Colors.blueGrey,
+                      size: 35.0,
+                    ),
+                    FaIcon(
+                      FontAwesomeIcons.cloudRain,
+                      color: Colors.blue,
+                      size: 35.0,
+                    ),
+                  ],
+                ),
+              ),
+            // Spacing between icon and text
+            if (cardData!.isForParents ||
+                cardData.isForParentChild ||
+                cardData.isForCouples ||
+                cardData.isForInternalMood)
+              SizedBox(height: 20.0),
+        ];
 
         // Build the card content (AnimatedSwitcher for card-to-card transitions)
         final cardContent = AnimatedSwitcher(
@@ -564,8 +671,8 @@ class _GameState extends State<Game> {
                 constraints: BoxConstraints(
                   minWidth: selectedCardWidth * 0.9,
                   maxWidth: selectedCardWidth,
-                  minHeight: kIsWeb ? 800.0 : selectedCardHeight * 0.8,
-                  maxHeight: kIsWeb ? screenHeight * 0.95 : selectedCardHeight,
+                  minHeight: large ? 800.0 : selectedCardHeight * 0.8,
+                  maxHeight: large ? screenHeight * 0.95 : selectedCardHeight,
                 ),
                 decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(8.0),
@@ -574,90 +681,27 @@ class _GameState extends State<Game> {
                 clipBehavior: Clip.antiAlias,
                 child: Column(
                   children: [
-                    // Icon at top - fixed position, doesn't scroll
-                    if (cardData?.isForParentChild == true)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 18.0),
-                        child: FaIcon(
-                          FontAwesomeIcons.childReaching,
-                          color: const Color(0xFFF06292),
-                          size: 50.0,
-                        ),
-                      )
-                    else if (cardData?.isForParents == true)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 18.0),
-                        child: Image.asset(
-                          'assets/images/family.png',
-                          fit: BoxFit.scaleDown,
-                          height: 60.0,
-                          width: 60.0,
-                          cacheWidth: 120,
-                          cacheHeight: 120,
-                        ),
-                      )
-                    else if (cardData?.isForCouples == true)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 18.0),
-                        child: Image.asset(
-                          'assets/images/couple.png',
-                          fit: BoxFit.scaleDown,
-                          height: 60.0,
-                          cacheWidth: 120,
-                          cacheHeight: 120,
-                          width: 60.0,
-                        ),
-                      )
-                    else if (cardData?.isForInternalMood == true)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 18.0),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceAround,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.wb_sunny,
-                              color: const Color(0xFFF7B900),
-                              size: 40.0,
-                            ),
-                            FaIcon(
-                              FontAwesomeIcons.cloudSun,
-                              color: const Color(0xFFb5a347),
-                              size: 35.0,
-                            ),
-                            FaIcon(
-                              FontAwesomeIcons.cloudSunRain,
-                              color: Colors.blueGrey,
-                              size: 35.0,
-                            ),
-                            FaIcon(
-                              FontAwesomeIcons.cloudRain,
-                              color: Colors.blue,
-                              size: 35.0,
-                            ),
-                          ],
-                        ),
-                      ),
-                    // Spacing between icon and text
-                    if (cardData!.isForParents ||
-                        cardData.isForParentChild ||
-                        cardData.isForCouples ||
-                        cardData.isForInternalMood)
-                      SizedBox(height: 20.0),
+                    // Icon at top - fixed, unless the screen is too short
+                    if (!shortWeb) ...header,
                     // Question text - centered and scrollable
                     Expanded(
                       child: Center(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.symmetric(horizontal: 18.0),
-                          child: Text(
-                            cardData.question!,
-                            style: TextStyle(
-                                fontSize: kIsWeb ? 56.0 : 19.0,
-                                color: cardData.category!.color,
-                                wordSpacing: 2.0,
-                                height: 1.5,
-                                fontWeight: FontWeight.bold),
-                            textAlign: TextAlign.center,
+                        child: ScrollableCardText(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (shortWeb) ...header,
+                              Text(
+                                cardData.question!,
+                                style: TextStyle(
+                                    fontSize: large ? 56.0 : 19.0,
+                                    color: cardData.category!.color,
+                                    wordSpacing: 2.0,
+                                    height: 1.5,
+                                    fontWeight: FontWeight.bold),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -673,7 +717,7 @@ class _GameState extends State<Game> {
                       child: Text(
                         cardData.category!.title!,
                         style: TextStyle(
-                          fontSize: kIsWeb ? 38.0 : 18.0,
+                          fontSize: large ? 38.0 : 18.0,
                           color: Colors.white,
                           fontWeight: FontWeight.w600,
                         ),
@@ -685,8 +729,9 @@ class _GameState extends State<Game> {
               ),
               // Close button positioned relative to the card
               Positioned(
-                top: -8,
-                right: -8,
+                // Overhanging the card gets it clipped in browsers
+                top: kIsWeb ? 0 : -8,
+                right: kIsWeb ? 0 : -8,
                 child: MouseRegion(
                   cursor: SystemMouseCursors.click,
                   child: IconButton(
@@ -751,7 +796,7 @@ class _GameState extends State<Game> {
             // On mobile, the horizontal scrollbar is rendered separately as an overlay
             // On web, it remains part of the body layout
             if (kIsWeb) {
-              final cardListHeight = 150.0;
+              final cardListHeight = webCardListHeight;
               final spacerHeight = 10.0;
               final cardDisplayHeight = availableHeight - cardListHeight - spacerHeight;
 
@@ -775,6 +820,8 @@ class _GameState extends State<Game> {
                           child: Showcase(
                           key: _cardListShowcaseKey,
                           disposeOnTap: true,
+                          // Below the list, it would cover the buttons
+                          tooltipPosition: TooltipPosition.top,
                           onTargetClick: () {},
                           // onToolTipClick: () {},
                           descTextStyle: TextStyle(
@@ -893,15 +940,7 @@ class _GameState extends State<Game> {
                 top: kIsWeb ? screenHeight * 0.01 : screenHeight * 0.085,
                 left: 10.0,
                 right: 10.0),
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: kIsWeb ? 42.0 : 28.0,
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.2,
-              ),
-            ),
+            child: _buildHeader(large: large, shortWeb: shortWeb),
           ),
         ),
         Positioned.fill(
@@ -909,8 +948,8 @@ class _GameState extends State<Game> {
               alignment: Alignment.center,
               child: Container(
                 padding: EdgeInsets.only(
-                    top: screenHeight * 0.2,
-                    bottom: kIsWeb ? 100 : 0, // Remove bottom padding on mobile
+                    top: shortWeb ? 48.0 : screenHeight * 0.2,
+                    bottom: kIsWeb ? (large ? 120 : 80) : 0, // Remove bottom padding on mobile
                     left: 10.0,
                     right: 10.0),
                 // height: screenHeight * 0.5,
@@ -994,7 +1033,8 @@ class _GameState extends State<Game> {
       ],
     );
 
-    if (_doShuffleCards == true) {
+    // Before the first load there is nothing to shuffle: that load does it
+    if (_doShuffleCards == true && _allCardsData != null) {
       Future.delayed(Duration(milliseconds: 500), () {
         setState(() {
           _currentIndex = null;
@@ -1094,29 +1134,33 @@ class _GameState extends State<Game> {
                     // "Tirer une carte" button - always visible for easy access
                     MouseRegion(
                       cursor: SystemMouseCursors.click,
-                      child: FloatingActionButton.extended(
-                        heroTag: 'draw-card-fab',
-                        onPressed: _randomDraw,
-                        backgroundColor: const Color(0xFFED2910),
-                        foregroundColor: Colors.white,
-                        elevation: kIsWeb ? 12.0 : 8.0,
-                        shape: kIsWeb
-                            ? RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                              )
-                            : null,
-                        icon: FaIcon(FontAwesomeIcons.handSparkles,
-                            size: kIsWeb ? 56 : 20),
-                        label: Padding(
-                          padding: EdgeInsets.symmetric(
-                              horizontal: kIsWeb ? 24 : 0,
-                              vertical: kIsWeb ? 18 : 0),
-                          child: Text(
-                            'Tirer une carte',
-                            style: TextStyle(
-                                fontSize: kIsWeb ? 48 : 16,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: kIsWeb ? 1.2 : 0),
+                      child: SizedBox(
+                        // The default height is too small for the large label
+                        height: large ? 100 : null,
+                        child: FloatingActionButton.extended(
+                          heroTag: 'draw-card-fab',
+                          onPressed: _randomDraw,
+                          backgroundColor: const Color(0xFFED2910),
+                          foregroundColor: Colors.white,
+                          elevation: large ? 12.0 : 8.0,
+                          shape: large
+                              ? RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                )
+                              : null,
+                          icon: FaIcon(FontAwesomeIcons.handSparkles,
+                              size: large ? 56 : 20),
+                          label: Padding(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: large ? 24 : 0,
+                                vertical: large ? 18 : 0),
+                            child: Text(
+                              'Tirer une carte',
+                              style: TextStyle(
+                                  fontSize: large ? 48 : 16,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: large ? 1.2 : 0),
+                            ),
                           ),
                         ),
                       ),
@@ -1128,7 +1172,7 @@ class _GameState extends State<Game> {
                       child: SpeedDial(
                         animatedIcon: AnimatedIcons.menu_close,
                         animatedIconTheme:
-                            IconThemeData(size: kIsWeb ? 56.0 : 22.0),
+                            IconThemeData(size: large ? 56.0 : 22.0),
                         overlayColor: Colors.black,
                         overlayOpacity: 0.5,
                         tooltip: 'Menu',
@@ -1138,34 +1182,36 @@ class _GameState extends State<Game> {
                         foregroundColor: Colors.white,
                         backgroundColor: Colors.lightGreen,
                         curve: Curves.bounceIn,
-                        buttonSize: Size(kIsWeb ? 100 : 56, kIsWeb ? 100 : 56),
-                        spacing: kIsWeb ? 20 : 12,
-                        spaceBetweenChildren: kIsWeb ? 20 : 12,
-                        childPadding: kIsWeb ? EdgeInsets.all(16) : EdgeInsets.all(5),
-                        childMargin: kIsWeb
+                        buttonSize: Size(large ? 100 : 56, large ? 100 : 56),
+                        childrenButtonSize:
+                            Size(large ? 100 : 56, large ? 100 : 56),
+                        spacing: large ? 20 : 12,
+                        spaceBetweenChildren: large ? 20 : 12,
+                        childPadding: large ? EdgeInsets.all(16) : EdgeInsets.all(5),
+                        childMargin: large
                             ? EdgeInsets.symmetric(vertical: 10)
                             : EdgeInsets.symmetric(vertical: 4),
                         children: [
                           SpeedDialChild(
                             child: Icon(Icons.info_outline,
-                                size: kIsWeb ? 56 : 24),
+                                size: large ? 56 : 24),
                             backgroundColor: const Color(0xFF62D739),
                             label: 'À propos',
                             labelBackgroundColor: const Color(0xFF62D739),
                             labelStyle: TextStyle(
-                                fontSize: kIsWeb ? 48.0 : 18.0,
+                                fontSize: large ? 48.0 : 18.0,
                                 color: Colors.white,
                                 fontWeight: FontWeight.w600),
                             onTap: () => showAppAboutDialog(context),
                           ),
                           SpeedDialChild(
                               child: Icon(Icons.filter_alt_sharp,
-                                  size: kIsWeb ? 56 : 24),
+                                  size: large ? 56 : 24),
                               backgroundColor: const Color(0xFF12A0FF),
                               label: 'Filtres',
                               labelBackgroundColor: const Color(0xFF12A0FF),
                               labelStyle: TextStyle(
-                                  fontSize: kIsWeb ? 48.0 : 18.0,
+                                  fontSize: large ? 48.0 : 18.0,
                                   color: Colors.white,
                                   fontWeight: FontWeight.w600),
                               onTap: () async => showDialog(
@@ -1177,7 +1223,7 @@ class _GameState extends State<Game> {
                                           'Catégories à afficher',
                                           style: TextStyle(
                                               fontWeight: FontWeight.bold,
-                                              fontSize: kIsWeb ? 44.0 : 20.0),
+                                              fontSize: large ? 44.0 : 20.0),
                                         ),
                                         all: allCategoryFilters,
                                         selected: _categoryListFilter != null
@@ -1249,24 +1295,24 @@ class _GameState extends State<Game> {
                               // },
                               ),
                           SpeedDialChild(
-                            child: Icon(Icons.refresh, size: kIsWeb ? 56 : 24),
+                            child: Icon(Icons.refresh, size: large ? 56 : 24),
                             backgroundColor: const Color(0xFF9C27B0),
                             label: 'Recharger les cartes',
                             labelBackgroundColor: const Color(0xFF9C27B0),
                             labelStyle: TextStyle(
-                                fontSize: kIsWeb ? 48.0 : 18.0,
+                                fontSize: large ? 48.0 : 18.0,
                                 color: Colors.white,
                                 fontWeight: FontWeight.w600),
                             onTap: () => _handleRefresh(),
                           ),
                           SpeedDialChild(
                             child: Icon(Icons.shuffle_outlined,
-                                size: kIsWeb ? 56 : 24),
+                                size: large ? 56 : 24),
                             backgroundColor: const Color(0xFF97205E),
                             label: 'Mélanger les cartes',
                             labelBackgroundColor: const Color(0xFF97205E),
                             labelStyle: TextStyle(
-                                fontSize: kIsWeb ? 48.0 : 18.0,
+                                fontSize: large ? 48.0 : 18.0,
                                 color: Colors.white,
                                 fontWeight: FontWeight.w600),
                             onTap: _shuffleCards,
@@ -1280,6 +1326,31 @@ class _GameState extends State<Game> {
         );
       },
     );
+  }
+
+  /// The title, and the offline banner centred under it. Short screens have no
+  /// room below, so the banner goes on the title's row there.
+  Widget _buildHeader({required bool large, required bool shortWeb}) {
+    final titleText = Align(
+      alignment: Alignment.centerLeft,
+      heightFactor: 1.0,
+      child: Text(
+        title,
+        style: TextStyle(
+          fontSize: large ? 42.0 : 28.0,
+          color: Colors.white,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 1.2,
+        ),
+      ),
+    );
+    // Running as long as the server could not be reached
+    if (_retryTimer == null) return titleText;
+
+    final banner = Center(heightFactor: 1.0, child: OfflineBanner(large: large));
+    return shortWeb
+        ? Stack(alignment: Alignment.center, children: [titleText, banner])
+        : Column(mainAxisSize: MainAxisSize.min, children: [titleText, banner]);
   }
 
   List<EssentielCardData> _filter(List<String>? filter) {
@@ -1338,6 +1409,7 @@ class _GameState extends State<Game> {
               duration: Duration(milliseconds: 200),
               curve: Curves.easeInOutCubic)
           .whenComplete(() {
+        if (!mounted || index >= _allCardsData!.length) return;
         setState(() {
           _previousIndex = _currentIndex; // Track previous for animation
           _currentIndex = index;
@@ -1358,8 +1430,10 @@ class _GameState extends State<Game> {
     });
 
     _isRefreshing = true;
+    var failed = true;
     try {
       await _fetchQuestionsFromSheets(forceRefresh: true);
+      failed = false;
     } on SocketException {
       // No network connectivity
       Fluttertoast.showToast(
@@ -1395,6 +1469,8 @@ class _GameState extends State<Game> {
         fontSize: 16.0,
       );
     } finally {
+      // The reload failed if the server is still needed: get the cards later
+      if (failed) _retryLater();
       setState(() {
         _isReloading = false;
       });
@@ -1402,81 +1478,57 @@ class _GameState extends State<Game> {
     }
   }
 
+  Future<CardSnapshot> _fetchFromServer({bool forceRefresh = false}) =>
+      // Credentials for Google Sheets stay on the server
+      BackendApiService(baseUrl: Env.value!.backendApiUrl)
+          .fetchSnapshot(forceRefresh: forceRefresh);
+
+  /// Loads the cards and deals them. A forced refresh throws if the server
+  /// cannot be reached; otherwise saved cards are shown in the meantime.
   Future<void> _fetchQuestionsFromSheets({bool forceRefresh = false}) async {
     final load = ++_startedLoads;
-    final prefs = await SharedPreferences.getInstance();
-    final categoryListFilter = prefs.getStringList(CATEGORY_FILTER_PREF_KEY);
+    final fetch = _fetchFromServer(forceRefresh: forceRefresh);
 
-    List<QuestionCategory> categoryList;
-    List<EssentielCardData> cardData;
-
+    CardSnapshot snapshot;
+    var fromServer = true;
     try {
-      // Credentials for Google Sheets stay on the server
-      final apiService =
-          BackendApiService(baseUrl: Env.value!.backendApiUrl);
-
-      // Fetch categories first: cards are matched to them by name
-      categoryList =
-          await apiService.fetchCategories(forceRefresh: forceRefresh);
-
-      // Fetch questions from backend API
-      final questionsData =
-          await apiService.fetchQuestions(forceRefresh: forceRefresh);
-      // The two responses can reflect different versions of the sheet: skip
-      // cards whose category is unknown, as they cannot be displayed
-      cardData = questionsData
-          .map((questionJson) => EssentielCardData.fromGSheet(questionJson))
-          .where((element) =>
-              element.category != null &&
-              element.question != null &&
-              element.question!.trim().isNotEmpty)
-          .toList();
-
-      // Cache data in localStorage for offline support
-      if (kIsWeb) {
-        await _cacheDataToLocalStorage(prefs, categoryList, cardData);
-      }
+      snapshot = await (forceRefresh ? fetch : fetch.timeout(_serverPatience));
     } catch (e) {
-      // A newer load already succeeded: this failure no longer matters
-      if (load < _appliedLoad) return;
-      // Try to load from cache if available (web only)
-      if (kIsWeb) {
-        final cachedData = await _loadCachedDataFromLocalStorage(prefs);
-        if (cachedData != null) {
-          categoryList = cachedData['categories'] as List<QuestionCategory>;
-          cardData = cachedData['cards'] as List<EssentielCardData>;
-        } else {
-          // No cache available, rethrow error
-          rethrow;
-        }
-      } else {
+      if (forceRefresh) {
+        // A newer load already succeeded: this failure no longer matters
+        if (load < _appliedLoad) return;
         rethrow;
+      }
+      debugPrint('Showing saved cards, as the server did not answer: $e');
+      snapshot = await CardCache.load();
+      fromServer = false;
+      if (e is TimeoutException) {
+        // Still waiting: take the answer when it comes
+        fetch.then((fresh) => _update(fresh, load),
+            onError: (_) => _retryLater());
+      } else {
+        _retryLater();
       }
     }
 
+    final prefs = await SharedPreferences.getInstance();
     if (!mounted || load < _appliedLoad) return;
-    _appliedLoad = load;
+    if (fromServer) {
+      _appliedLoad = load;
+      _stopRetrying();
+      CardCache.save(snapshot);
+    }
 
     setState(() {
+      final shuffle = _rawCardsData == null || _doShuffleCards == true;
       _errorWhileLoadingData = null;
       _doShuffleCards = false;
       _applyFilter = false;
-      _categoryListFilter = categoryListFilter;
-      _categoryList = categoryList.toList(growable: false);
-      if (_categoryListFilter == null || _categoryListFilter!.length == 0) {
-        // All categories selected by default
-        _categoryListFilter = <String>["Parents", "Couples"];
-        categoryList
-            .where((element) => element.title != null)
-            .forEach((element) {
-          _categoryListFilter!.add(element.title!);
-        });
-      }
-      _rawCardsData = cardData.toList(growable: false);
-      _allCardsData = _filter(_categoryListFilter);
+      _applySnapshot(snapshot, prefs);
+      _allCardsData = _filter(_categoryListFilter).toList();
 
-      // Shuffle cards immediately on load if shuffle is enabled
-      if (_doShuffleCards == true) {
+      // Shuffle the first load, and any load that a shuffle was waiting for
+      if (shuffle) {
         _allCardsData!.shuffle();
       }
 
@@ -1485,42 +1537,101 @@ class _GameState extends State<Game> {
     });
   }
 
-  // Cache data to localStorage for offline support (web only)
-  Future<void> _cacheDataToLocalStorage(SharedPreferences prefs,
-      List<QuestionCategory> categories, List<EssentielCardData> cards) async {
-    // Store categories as JSON
-    final categoriesJson = categories
-        .map(
-            (cat) => {'title': cat.title, 'color': cat.color?.value.toString()})
-        .toList();
-    await prefs.setString('cached_categories', categoriesJson.toString());
-
-    // Store cards as JSON
-    final cardsJson = cards
-        .map((card) => {
-              'question': card.question,
-              'category': card.category?.title,
-              'isForCouples': card.isForCouples,
-              'isForParents': card.isForParents,
-            })
-        .toList();
-    await prefs.setString('cached_cards', cardsJson.toString());
-    await prefs.setString('cached_timestamp', DateTime.now().toIso8601String());
+  void _applySnapshot(CardSnapshot snapshot, SharedPreferences prefs) {
+    final categories = snapshot.registerCategories();
+    _shownSnapshot = snapshot.encode();
+    _categoryList = categories;
+    _rawCardsData = snapshot.buildCards();
+    _categoryListFilter = prefs.getStringList(CATEGORY_FILTER_PREF_KEY);
+    if (_categoryListFilter == null || _categoryListFilter!.isEmpty) {
+      // All categories selected by default
+      _categoryListFilter = <String>[
+        "Parents",
+        "Couples",
+        for (final category in categories) category.title!,
+      ];
+    }
   }
 
-  // Load cached data from localStorage (web only)
-  Future<Map<String, List>?> _loadCachedDataFromLocalStorage(
-      SharedPreferences prefs) async {
-    final categoriesJson = prefs.getString('cached_categories');
-    final cardsJson = prefs.getString('cached_cards');
+  /// Takes newer cards from the server without disturbing the game: no dealing
+  /// animation, and the card being discussed stays open.
+  Future<void> _update(CardSnapshot fresh, int load) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted || load < _appliedLoad) return;
+    _appliedLoad = load;
+    _stopRetrying();
+    CardCache.save(fresh);
+    if (fresh.encode() == _shownSnapshot) return;
 
-    if (categoriesJson == null || cardsJson == null) {
-      return null;
+    setState(() {
+      _applySnapshot(fresh, prefs);
+      final deck = updateDeck<EssentielCardData>(
+          _allCardsData!, _filter(_categoryListFilter),
+          key: (card) => '${card.category!.title}\n${card.question}',
+          selected: _currentIndex);
+      _allCardsData = deck.cards;
+      _currentIndex = deck.selected;
+    });
+  }
+
+  void _retryLater() {
+    if (!mounted || _retryTimer != null) return;
+    setState(() {
+      _retryTimer = Timer.periodic(_retryInterval, (_) => _retry());
+    });
+  }
+
+  void _stopRetrying() {
+    if (_retryTimer == null) return;
+    setState(() {
+      _retryTimer!.cancel();
+      _retryTimer = null;
+    });
+  }
+
+  Future<void> _retry() async {
+    if (_isRetrying) return;
+    _isRetrying = true;
+    final load = ++_startedLoads;
+    try {
+      await _update(await _fetchFromServer(), load);
+    } catch (e) {
+      debugPrint('The server is still out of reach: $e');
+    } finally {
+      _isRetrying = false;
     }
+  }
+}
 
-    // Note: This is a simplified implementation
-    // In production, you'd want proper JSON parsing
-    return null; // Placeholder - implement proper JSON deserialization if needed
+/// Tells the players that the cards may be outdated, and that it will fix itself
+class OfflineBanner extends StatelessWidget {
+  final bool large;
+
+  const OfflineBanner({Key? key, required this.large}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final fontSize = large ? 24.0 : 13.0;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 2.0),
+      decoration: BoxDecoration(
+        color: Colors.amber.shade200,
+        borderRadius: BorderRadius.circular(16.0),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.cloud_off, size: fontSize + 3, color: Colors.black87),
+          const SizedBox(width: 6.0),
+          Flexible(
+            child: Text(
+              'Hors ligne · mise à jour au retour du réseau',
+              style: TextStyle(fontSize: fontSize, color: Colors.black87),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -1546,50 +1657,48 @@ class EssentielCardWidget extends StatelessWidget {
     // Match deck card aspect ratio: taller than wide (120w x 170h = 0.706 ratio)
     // For horizontal cards, use landscape/paysage orientation (width > height)
     // This preserves the Essentiel logo's original scale better
-    final widthRatio = kIsWeb ? 0.10 : 0.25;
-    final maxWidth = kIsWeb ? 150.0 : 250.0;
+    final large = context.largeSizes;
+    final widthRatio = large ? 0.10 : 0.25;
+    // Phone browsers: keep the card within the height of the web strip
+    final maxWidth = large ? 150.0 : (kIsWeb ? 100.0 : 250.0);
 
-    final cardWidth = screenWidth * widthRatio > maxWidth
-        ? maxWidth
-        : screenWidth * widthRatio;
+    // On tablets, a tenth of the width is too small for the logo to be visible
+    final minWidth = large ? 100.0 : 0.0;
+    final cardWidth = (screenWidth * widthRatio).clamp(minWidth, maxWidth);
     final cardHeight =
         cardWidth * 0.706; // Landscape: width > height (flipped from portrait)
 
-    // For web, add much larger font sizes to card logos
-    final logoFontSize = kIsWeb ? cardWidth * 0.08 : cardWidth * 0.05;
+    final card = Container(
+      decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8.0),
+          border: Border.all(color: Colors.black, width: 2.0),
+          color: Colors.white),
+      padding: EdgeInsets.all(15),
+      height: cardHeight,
+      width: cardWidth,
+      child: Center(
+        child: Image.asset(
+          "assets/images/essentiel_logo.svg.png",
+          fit: BoxFit.contain,
+          width: cardWidth * 0.7, // Logo takes 70% of card width
+          height: cardHeight * 0.7, // Logo takes 70% of card height
+          cacheWidth: (cardWidth * 1.4).toInt(),
+          cacheHeight: (cardHeight * 1.4).toInt(),
+        ),
+      ),
+    );
 
-    return
-        // Transform.scale(
-        //   scale: selected ? 1.0 : 0.9,
-        //   child:
-        ClipRRect(
-            borderRadius: BorderRadius.circular(8.0),
-            child: ColorFiltered(
-                colorFilter: ColorFilter.mode(
-                    Colors.grey,
-                    (noCardSelected! || selected!)
-                        ? BlendMode.dstOver
-                        : BlendMode.darken),
-                child: Container(
-                  decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(8.0),
-                      border: Border.all(color: Colors.black, width: 2.0),
-                      color: Colors.white),
-                  padding: EdgeInsets.all(15),
-                  height: cardHeight,
-                  width: cardWidth,
-                  child: Center(
-                    child: Image.asset(
-                      "assets/images/essentiel_logo.svg.png",
-                      fit: BoxFit.contain,
-                      width: cardWidth * 0.7, // Logo takes 70% of card width
-                      height: cardHeight * 0.7, // Logo takes 70% of card height
-                      cacheWidth: (cardWidth * 1.4).toInt(),
-                      cacheHeight: (cardHeight * 1.4).toInt(),
-                    ),
-                  ),
-                ))
-            // )
-            );
+    // Dim the other cards while one is selected. Check any new blend mode on a
+    // mobile browser: Flutter's HTML renderer throws on some of them (dstOver
+    // for one), which freezes the whole game.
+    final dimmed = !noCardSelected! && !selected!;
+
+    return ClipRRect(
+        borderRadius: BorderRadius.circular(8.0),
+        child: dimmed
+            ? ColorFiltered(
+                colorFilter: ColorFilter.mode(Colors.grey, BlendMode.darken),
+                child: card)
+            : card);
   }
 }

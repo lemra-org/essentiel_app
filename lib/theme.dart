@@ -8,16 +8,28 @@ const _themePreferenceKey = 'theme_mode';
 /// The theme the player chose. By default, that of the device.
 final themeMode = ValueNotifier(ThemeMode.system);
 
+/// Never throws: the app must start even if the choice cannot be read
 Future<void> loadThemeMode() async {
-  final prefs = await SharedPreferences.getInstance();
-  final saved = prefs.getString(_themePreferenceKey);
+  String? saved;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    saved = prefs.getString(_themePreferenceKey);
+  } catch (e) {
+    debugPrint('Could not read the chosen theme: $e');
+  }
   themeMode.value = ThemeMode.values.asNameMap()[saved] ?? ThemeMode.system;
 }
 
-Future<void> saveThemeMode(ThemeMode mode) async {
+/// Applies [mode] at once. False if it could not be saved for the next start.
+Future<bool> saveThemeMode(ThemeMode mode) async {
   themeMode.value = mode;
-  final prefs = await SharedPreferences.getInstance();
-  await prefs.setString(_themePreferenceKey, mode.name);
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    return await prefs.setString(_themePreferenceKey, mode.name);
+  } catch (e) {
+    debugPrint('Could not save the chosen theme: $e');
+    return false;
+  }
 }
 
 /// The logo whose lettering shows on the current background

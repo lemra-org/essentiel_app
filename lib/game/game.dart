@@ -178,7 +178,8 @@ class GameState extends State<Game> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
+        // The theme's own text colour is dark on a dark theme
+        content: Text(message, style: const TextStyle(color: Colors.white)),
         backgroundColor: color,
         duration: const Duration(seconds: 4),
       ),

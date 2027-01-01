@@ -17,7 +17,15 @@ Future<void> showPreferencesDialog(BuildContext context) => showDialog(
         valueListenable: themeMode,
         builder: (context, mode, _) => RadioGroup<ThemeMode>(
           groupValue: mode,
-          onChanged: (chosen) => saveThemeMode(chosen!),
+          onChanged: (chosen) async {
+            final messenger = ScaffoldMessenger.of(context);
+            if (await saveThemeMode(chosen!)) return;
+            messenger.showSnackBar(
+              const SnackBar(
+                content: Text('Le thème n’a pas pu être enregistré.'),
+              ),
+            );
+          },
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,

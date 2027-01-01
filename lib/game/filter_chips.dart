@@ -128,7 +128,12 @@ class FilterToggle extends StatelessWidget {
             Icon(
               selected ? Icons.check : Icons.circle_outlined,
               size: 18,
-              color: selected ? foreground : filter.color,
+              color: selected
+                  ? foreground
+                  // A dark category colour would vanish into a dark background
+                  : scheme.brightness == Brightness.dark
+                  ? readableOn(filter.color, scheme.surface)
+                  : filter.color,
             ),
             const SizedBox(width: 6),
             Flexible(

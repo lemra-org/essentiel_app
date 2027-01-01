@@ -8,7 +8,7 @@
 
 Before starting development:
 
-1. **Flutter SDK**: 3.22.3-stable (managed via asdf, see `.tool-versions`)
+1. **Flutter SDK**: 3.50.4-stable (managed via asdf, see `.tool-versions`)
 2. **Browser**: Chrome/Edge (for testing and DevTools)
 3. **Backend API**: Essentiel data service endpoint (provided by team, see [Backend Setup](#backend-setup))
 4. **Git**: Branch `002-flutter-web-deployment` checked out
@@ -239,13 +239,13 @@ const API_BASE_URL = 'https://api.essentiel.soro.io';
 ### Local Production Build
 
 ```bash
-# Build with production environment and PWA support
+# Build with production environment
 flutter build web \
   --release \
+  --no-web-resources-cdn \
   --base-href "/essentiel_app/" \
-  --pwa-strategy offline-first \
   --tree-shake-icons \
-  --wasm
+  -t lib/environments/web_prod.dart
 
 # Output directory
 ls -la build/web/
@@ -253,10 +253,9 @@ ls -la build/web/
 
 **Build flags**:
 - `--release`: Minified, optimized build
+- `--no-web-resources-cdn`: Serve the rendering engine from the app. Required to open it offline
 - `--base-href "/essentiel_app/"`: GitHub Pages subdirectory path
-- `--pwa-strategy offline-first`: Enable offline caching
 - `--tree-shake-icons`: Remove unused icons (reduces bundle size)
-- `--wasm`: Compile to WebAssembly (better performance)
 
 **Output**:
 - `build/web/`: Deployable static site
@@ -307,7 +306,7 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.22.3'
+          flutter-version: '3.50.4'
           channel: 'stable'
 
       - name: Install dependencies
@@ -445,7 +444,7 @@ grep "base href" build/web/index.html
 
 # 3. Rebuild with correct base href
 flutter clean
-flutter build web --release --base-href "/essentiel_app/"
+flutter build web --release --no-web-resources-cdn --base-href "/essentiel_app/"
 ```
 
 ### Issue: Backend API Connection Error
@@ -571,20 +570,8 @@ material.loadLibrary().then((_) => showDialog(...));
 
 ### Service Worker Caching
 
-The default Flutter service worker uses cache-first for static assets. To customize:
-
-1. Build with `--pwa-strategy none` to skip auto-generated worker
-2. Create custom `web/flutter_service_worker.js`
-3. Use [Workbox](https://developer.chrome.com/docs/workbox/) for advanced caching strategies
-
-**Example** (network-first for API requests):
-
-```javascript
-workbox.routing.registerRoute(
-  /^https:\/\/sheets\.googleapis\.com/,
-  new workbox.strategies.NetworkFirst()
-);
-```
+Offline support comes from `web/offline_worker.js`, as Flutter no longer generates a service worker
+for it. See [contracts/web-api.md](./contracts/web-api.md#service-worker-api) for what it caches.
 
 ---
 
@@ -616,7 +603,7 @@ After completing quickstart:
 
 Before starting implementation:
 
-- [ ] Flutter 3.22.3-stable installed
+- [ ] Flutter 3.50.4-stable installed
 - [ ] `web/` directory created via `flutter create . --platforms=web`
 - [ ] PWA manifest customized with app name and icons
 - [ ] Google Sheets API key created and restricted

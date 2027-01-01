@@ -12,7 +12,7 @@ This guide provides step-by-step instructions for testing the pull-to-refresh fe
 
 ### Development Environment
 
-- Flutter 3.22.3-stable installed (via `asdf install` from project root)
+- Flutter 3.50.4-stable installed (via `asdf install` from project root)
 - Android SDK and emulator configured, OR physical Android device connected
 - Google Service Account credentials configured (dev or prod environment)
 - Network connectivity for initial test cases

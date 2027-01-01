@@ -14,7 +14,7 @@ Add pull-to-refresh functionality to the main game screen, allowing users to man
 
 ## Technical Context
 
-**Language/Version**: Dart with Flutter 3.22.3-stable
+**Language/Version**: Dart with Flutter 3.50.4-stable
 
 **Primary Dependencies**: 
 - `gsheets` (forked version for Google Sheets API access)

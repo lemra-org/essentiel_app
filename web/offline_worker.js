@@ -9,10 +9,17 @@ const PATIENCE = 4000;
 
 self.addEventListener('install', () => self.skipWaiting());
 
+// Only this app's caches: others may share the origin. The flutter-* ones are
+// left by the service worker of earlier versions
+function outdated(name) {
+  return name !== CACHE && (name.startsWith('essentiel-')
+    || ['flutter-app-cache', 'flutter-temp-cache', 'flutter-app-manifest'].includes(name));
+}
+
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    await Promise.all(names.filter((n) => n !== CACHE).map((n) => caches.delete(n)));
+    await Promise.all(names.filter(outdated).map((n) => caches.delete(n)));
     await self.clients.claim();
   })());
 });
@@ -33,22 +40,47 @@ function worthSaving(request, response) {
   return !isPage || request.mode === 'navigate' || path.endsWith('/') || path.endsWith('.html');
 }
 
-async function networkFirst(event) {
+// A browser that refuses to store anything, or has no room left, must still
+// get what the server sends: failures of the cache are only logged
+async function attempt(operation) {
+  try {
+    return await operation();
+  } catch (error) {
+    console.warn('Offline cache unavailable:', error);
+    return undefined;
+  }
+}
+
+// Asks the server whether the file changed, as the browser's own copy can be
+// from the previous release. Other hosts only serve files that never change
+function download(request) {
+  const ours = new URL(request.url).origin === self.location.origin;
+  return fetch(request, ours ? { cache: 'no-cache' } : {});
+}
+
+function networkFirst(event) {
   const { request } = event;
-  const cache = await caches.open(CACHE);
   const key = request.mode === 'navigate' ? './' : request;
-  const saved = await cache.match(key);
-  const network = fetch(request).then(async (response) => {
-    if (worthSaving(request, response)) await cache.put(key, response.clone());
-    return response;
+  const cache = attempt(() => caches.open(CACHE));
+  const saved = cache.then((c) => attempt(() => c?.match(key)));
+  const network = download(request);
+  // Must be registered at once: the event does not accept it later
+  event.waitUntil(network.then((response) => {
+    if (!worthSaving(request, response)) return undefined;
+    // Cloned now, before the page starts reading the body
+    const copy = response.clone();
+    return cache.then((c) => attempt(() => c?.put(key, copy)));
+  }).catch(() => {}));
+
+  return saved.then((copy) => {
+    if (!copy) return network;
+    const slow = new Promise((resolve) => setTimeout(() => resolve(copy), PATIENCE));
+    return Promise.race([
+      // An error, or a page where a file was expected: the saved file is better
+      network.then((response) => (worthSaving(request, response) ? response : copy), () => copy),
+      slow,
+    ]);
   });
-  if (!saved) return network;
-  event.waitUntil(network.catch(() => {}));
-  const slow = new Promise((resolve) => setTimeout(() => resolve(saved), PATIENCE));
-  return Promise.race([
-    network.then((response) => (response.ok ? response : saved), () => saved),
-    slow,
-  ]);
 }
 
 self.addEventListener('fetch', (event) => {
@@ -61,12 +93,13 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('message', (event) => {
   if (!event.data || event.data.type !== 'keep') return;
   event.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
-    await Promise.all(event.data.urls.filter(cacheable).map(async (url) => {
+    const cache = await attempt(() => caches.open(CACHE));
+    if (!cache) return;
+    await Promise.all(event.data.urls.filter(cacheable).map((url) => attempt(async () => {
       if (await cache.match(url)) return;
       const request = new Request(url);
-      const response = await fetch(request).catch(() => null);
-      if (response && worthSaving(request, response)) await cache.put(url, response);
-    }));
+      const response = await download(request);
+      if (worthSaving(request, response)) await cache.put(url, response);
+    })));
   })());
 });

@@ -16,14 +16,14 @@ void main() {
     expect(deck.selected, isNull);
   });
 
-  test('the selected card stays where it is', () {
+  test('the selected card stays selected, and no other card moves', () {
     for (var seed = 0; seed < 50; seed++) {
       final deck = updateDeck<String>(
           ['gone', 'a', 'b', 'c'], ['a', 'b', 'c', 'd', 'e'],
           key: (card) => card, selected: 2, random: Random(seed));
-      expect(deck.selected, 2);
-      expect(deck.cards[2], 'b');
-      expect(deck.cards.toSet(), {'a', 'b', 'c', 'd', 'e'});
+      expect(deck.cards[deck.selected!], 'b');
+      expect(deck.cards.where((card) => card != 'd' && card != 'e'),
+          ['a', 'b', 'c']);
     }
   });
 
@@ -31,7 +31,7 @@ void main() {
     expect(update(['a', 'b'], ['a'], selected: 1).selected, isNull);
   });
 
-  test('a selected card that cannot keep its place stays selected', () {
+  test('the selection follows its card', () {
     final deck = update(['a', 'b', 'c'], ['c'], selected: 2);
     expect(deck.cards, ['c']);
     expect(deck.selected, 0);

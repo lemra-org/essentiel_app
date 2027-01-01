@@ -631,6 +631,9 @@ class _GameState extends State<Game> {
               SizedBox(height: 20.0),
         ];
 
+        // Not the index: an update can move the card, which must not flip it
+        final openCardKey = ValueKey(_cardKey(cardData!));
+
         // Build the card content (AnimatedSwitcher for card-to-card transitions)
         final cardContent = AnimatedSwitcher(
           duration: Duration(milliseconds: 600),
@@ -642,7 +645,7 @@ class _GameState extends State<Game> {
               animation: animation,
               builder: (context, child) {
                 // Determine rotation angle based on whether this is incoming or outgoing
-                final isIncoming = child?.key == ValueKey(_currentIndex);
+                final isIncoming = child?.key == openCardKey;
                 final rotationValue = isIncoming
                     ? (1 - animation.value) *
                         0.5 // Incoming: rotate from 90° to 0°
@@ -664,7 +667,7 @@ class _GameState extends State<Game> {
             );
           },
           child: Stack(
-            key: ValueKey(_currentIndex), // Key changes trigger the animation
+            key: openCardKey, // Key changes trigger the animation
             clipBehavior: Clip.none,
             children: [
               Container(
@@ -771,7 +774,7 @@ class _GameState extends State<Game> {
           alignment: kIsWeb ? Alignment(0, -0.3) : Alignment.center,
           child: isFirstCard
               ? TweenAnimationBuilder<double>(
-                  key: ValueKey('slide-$_currentIndex'),
+                  key: ValueKey('slide-${openCardKey.value}'),
                   tween: Tween<double>(begin: 0.0, end: 1.0),
                   duration: Duration(milliseconds: 700),
                   curve: Curves.easeOutCubic,
@@ -1403,20 +1406,29 @@ class _GameState extends State<Game> {
         ),
       );
 
-  _jumpTo(int index) => itemScrollController
-          .scrollTo(
-              index: max(0, index - 1),
-              duration: Duration(milliseconds: 200),
-              curve: Curves.easeInOutCubic)
-          .whenComplete(() {
-        if (!mounted || index >= _allCardsData!.length) return;
-        setState(() {
-          _previousIndex = _currentIndex; // Track previous for animation
-          _currentIndex = index;
-          _doShuffleCards = false;
-          _applyFilter = false;
-        });
+  _jumpTo(int index) {
+    final picked = _cardKey(_allCardsData![index]);
+    return itemScrollController
+        .scrollTo(
+            index: max(0, index - 1),
+            duration: Duration(milliseconds: 200),
+            curve: Curves.easeInOutCubic)
+        .whenComplete(() {
+      if (!mounted) return;
+      // The cards may have been updated while scrolling
+      final cards = _allCardsData!;
+      final target = index < cards.length && _cardKey(cards[index]) == picked
+          ? index
+          : cards.indexWhere((card) => _cardKey(card) == picked);
+      if (target < 0) return;
+      setState(() {
+        _previousIndex = _currentIndex; // Track previous for animation
+        _currentIndex = target;
+        _doShuffleCards = false;
+        _applyFilter = false;
       });
+    });
+  }
 
   Future<void> _handleRefresh() async {
     // Prevent concurrent refresh operations
@@ -1478,10 +1490,12 @@ class _GameState extends State<Game> {
     }
   }
 
-  Future<CardSnapshot> _fetchFromServer({bool forceRefresh = false}) =>
+  Future<CardSnapshot> _fetchFromServer(
+          {bool forceRefresh = false, bool bypassHttpCache = false}) =>
       // Credentials for Google Sheets stay on the server
       BackendApiService(baseUrl: Env.value!.backendApiUrl)
-          .fetchSnapshot(forceRefresh: forceRefresh);
+          .fetchSnapshot(
+              forceRefresh: forceRefresh, bypassHttpCache: bypassHttpCache);
 
   /// Loads the cards and deals them. A forced refresh throws if the server
   /// cannot be reached; otherwise saved cards are shown in the meantime.
@@ -1491,6 +1505,7 @@ class _GameState extends State<Game> {
 
     CardSnapshot snapshot;
     var fromServer = true;
+    var stillWaiting = false;
     try {
       snapshot = await (forceRefresh ? fetch : fetch.timeout(_serverPatience));
     } catch (e) {
@@ -1502,13 +1517,7 @@ class _GameState extends State<Game> {
       debugPrint('Showing saved cards, as the server did not answer: $e');
       snapshot = await CardCache.load();
       fromServer = false;
-      if (e is TimeoutException) {
-        // Still waiting: take the answer when it comes
-        fetch.then((fresh) => _update(fresh, load),
-            onError: (_) => _retryLater());
-      } else {
-        _retryLater();
-      }
+      stillWaiting = e is TimeoutException;
     }
 
     final prefs = await SharedPreferences.getInstance();
@@ -1516,7 +1525,6 @@ class _GameState extends State<Game> {
     if (fromServer) {
       _appliedLoad = load;
       _stopRetrying();
-      CardCache.save(snapshot);
     }
 
     setState(() {
@@ -1535,6 +1543,25 @@ class _GameState extends State<Game> {
       // Show dealing animation on initial load
       _showDealingAnimation = true;
     });
+
+    if (fromServer) {
+      await _save(snapshot);
+      return;
+    }
+    _retryLater();
+    // Take the late answer only now, that there is a deck for it to update
+    if (stillWaiting) {
+      fetch.then((fresh) => _update(fresh, load),
+          onError: (e) => debugPrint('The server did not answer: $e'));
+    }
+  }
+
+  Future<void> _save(CardSnapshot snapshot) async {
+    try {
+      await CardCache.save(snapshot);
+    } catch (e) {
+      debugPrint('Could not save the cards for offline use: $e');
+    }
   }
 
   void _applySnapshot(CardSnapshot snapshot, SharedPreferences prefs) {
@@ -1560,19 +1587,35 @@ class _GameState extends State<Game> {
     if (!mounted || load < _appliedLoad) return;
     _appliedLoad = load;
     _stopRetrying();
-    CardCache.save(fresh);
-    if (fresh.encode() == _shownSnapshot) return;
+    if (fresh.encode() == _shownSnapshot) return _save(fresh);
+
+    final selected = _currentIndex;
 
     setState(() {
       _applySnapshot(fresh, prefs);
       final deck = updateDeck<EssentielCardData>(
           _allCardsData!, _filter(_categoryListFilter),
-          key: (card) => '${card.category!.title}\n${card.question}',
+          key: _cardKey,
           selected: _currentIndex);
       _allCardsData = deck.cards;
       _currentIndex = deck.selected;
     });
+
+    // Keep the open card's place in the list in view
+    final moved = _currentIndex;
+    if (moved != null && moved != selected) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && itemScrollController.isAttached) {
+          itemScrollController.jumpTo(index: max(0, moved - 1));
+        }
+      });
+    }
+    await _save(fresh);
   }
+
+  /// What makes a card the same one from one version of the sheet to the next
+  static String _cardKey(EssentielCardData card) =>
+      '${card.category!.title}\n${card.question}';
 
   void _retryLater() {
     if (!mounted || _retryTimer != null) return;
@@ -1590,11 +1633,12 @@ class _GameState extends State<Game> {
   }
 
   Future<void> _retry() async {
-    if (_isRetrying) return;
+    // A reload asked by the player must not be overtaken
+    if (_isRetrying || _isRefreshing) return;
     _isRetrying = true;
     final load = ++_startedLoads;
     try {
-      await _update(await _fetchFromServer(), load);
+      await _update(await _fetchFromServer(bypassHttpCache: true), load);
     } catch (e) {
       debugPrint('The server is still out of reach: $e');
     } finally {

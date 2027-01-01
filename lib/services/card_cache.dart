@@ -23,7 +23,9 @@ class CardCache {
     final saved = preferences.getString(preferencesKey);
     if (saved != null) {
       try {
-        return CardSnapshot.decode(saved);
+        final snapshot = CardSnapshot.decode(saved);
+        if (snapshot.isPlayable) return snapshot;
+        debugPrint('Ignoring saved cards, as none can be shown');
       } catch (e) {
         debugPrint('Ignoring unreadable saved cards: $e');
       }

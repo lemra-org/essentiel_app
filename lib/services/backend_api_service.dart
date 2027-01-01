@@ -16,25 +16,32 @@ class BackendApiService {
 
   /// Fetch the categories and questions
   /// Set [forceRefresh] to true to bypass cache and fetch fresh data from spreadsheet
-  Future<CardSnapshot> fetchSnapshot({bool forceRefresh = false}) async {
+  /// Set [bypassHttpCache] to make sure the answer is not one that the browser
+  /// kept from before
+  Future<CardSnapshot> fetchSnapshot(
+      {bool forceRefresh = false, bool bypassHttpCache = false}) async {
+    final parameters = {
+      if (forceRefresh) 'refresh': 'true',
+      // A URL never requested before cannot be in any HTTP cache
+      if (bypassHttpCache) '_': '${DateTime.now().millisecondsSinceEpoch}',
+    };
     // Categories first: a card must not refer to a category added since
-    final categories = await _fetchList('categories', forceRefresh);
-    final questions = await _fetchList('questions', forceRefresh);
+    final categories = await _fetchList('categories', parameters);
+    final questions = await _fetchList('questions', parameters);
     final snapshot = CardSnapshot(categories, questions);
-    // Never replace the saved cards with nothing
-    if (snapshot.isEmpty) {
+    // Never replace the saved cards with something that cannot be shown
+    if (!snapshot.isPlayable) {
       throw Exception('Le serveur n\'a renvoyé aucune carte.');
     }
     return snapshot;
   }
 
   Future<List<Map<String, dynamic>>> _fetchList(
-      String name, bool forceRefresh) async {
+      String name, Map<String, String> parameters) async {
     try {
       final uri = Uri.parse('$baseUrl/api/$name');
-      final uriWithParams = forceRefresh
-          ? uri.replace(queryParameters: {'refresh': 'true'})
-          : uri;
+      final uriWithParams =
+          parameters.isEmpty ? uri : uri.replace(queryParameters: parameters);
 
       final response = await http.get(
         uriWithParams,

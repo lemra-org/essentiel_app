@@ -22,7 +22,27 @@ class CardSnapshot {
   String encode() =>
       json.encode({'categories': categories, 'questions': questions});
 
-  bool get isEmpty => categories.isEmpty || questions.isEmpty;
+  /// Whether at least one card can be shown, and nothing is malformed. Anything
+  /// else must not be shown, nor replace saved cards.
+  bool get isPlayable {
+    try {
+      final names = <String>{};
+      for (final category in categories) {
+        final name = category['name'] as String;
+        QuestionCategory(name, category['color'] as String?);
+        names.add(name);
+      }
+      var playable = false;
+      for (final question in questions) {
+        final text = question['question'] as String? ?? '';
+        final category = question['category'] as String? ?? '';
+        playable |= text.trim().isNotEmpty && names.contains(category);
+      }
+      return playable;
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// Makes these the known categories, and returns them. Call it before
   /// [buildCards], as cards are matched to categories by name.

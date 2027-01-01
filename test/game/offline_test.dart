@@ -23,11 +23,18 @@ class FakeServer {
   bool online = false;
   Duration delay = Duration.zero;
   CardSnapshot cards = snapshot(['From server']);
+  // When set, forced refreshes get these, after refreshDelay
+  CardSnapshot? refreshed;
+  Duration refreshDelay = Duration.zero;
+  final requests = <Uri>[];
 
   late final client = MockClient((request) async {
-    await Future.delayed(delay);
+    requests.add(request.url);
+    final forced = request.url.queryParameters['refresh'] == 'true';
+    final answer = forced ? refreshed ?? cards : cards;
+    await Future.delayed(forced ? refreshDelay : delay);
     if (!online) throw const SocketException('offline');
-    final data = json.decode(cards.encode()) as Map<String, dynamic>;
+    final data = json.decode(answer.encode()) as Map<String, dynamic>;
     final name = request.url.pathSegments.last;
     return http.Response(json.encode({name: data[name]}), 200);
   });
@@ -150,6 +157,86 @@ void main() {
 
     await wait(tester, const Duration(seconds: 5));
     expect(shownQuestions(tester), {'From server'});
+  });
+
+  gameTest('cards that cannot be shown do not replace the saved ones',
+      (tester, server) async {
+    await CardCache.save(snapshot(['Saved']));
+    server.online = true;
+    server.cards = CardSnapshot([
+      {'name': 'Vie', 'color': '#ff0000'}
+    ], [
+      {'question': 'Orphan', 'category': 'Unknown'}
+    ]);
+
+    await start(tester);
+
+    expect(shownQuestions(tester), {'Saved'});
+    expect((await CardCache.load()).encode(), snapshot(['Saved']).encode());
+  });
+
+  gameTest('saved cards that cannot be shown give way to the bundled ones',
+      (tester, server) async {
+    await CardCache.save(CardSnapshot([], []));
+    await start(tester);
+    expect(shownQuestions(tester).length, greaterThan(1));
+  });
+
+  gameTest('the banner shows as soon as saved cards stand in for a slow server',
+      (tester, server) async {
+    server.online = true;
+    server.delay = const Duration(seconds: 10);
+
+    await start(tester);
+    expect(banner, findsOneWidget);
+
+    await wait(tester, const Duration(seconds: 20));
+    expect(banner, findsNothing);
+  });
+
+  gameTest('retries skip the browser cache', (tester, server) async {
+    await start(tester);
+    server.requests.clear();
+    server.online = true;
+    await wait(tester, const Duration(seconds: 31));
+    expect(server.requests, isNotEmpty);
+    expect(server.requests.every((uri) => uri.query.isNotEmpty), isTrue);
+  });
+
+  gameTest('a retry does not override a reload asked by the player',
+      (tester, server) async {
+    await CardCache.save(snapshot(['Saved']));
+    await start(tester);
+    server.online = true;
+    server.refreshed = snapshot(['Reloaded']);
+    // Long enough for the retry timer to fire in the meantime
+    server.refreshDelay = const Duration(seconds: 14);
+
+    await tester.tap(find.byTooltip('Menu'));
+    await wait(tester, const Duration(seconds: 1));
+    await tester.tap(find.text('Recharger les cartes'));
+    await wait(tester, const Duration(seconds: 35));
+
+    expect(shownQuestions(tester), {'Reloaded'});
+  });
+
+  gameTest('a card picked as an update arrives is the one that opens',
+      (tester, server) async {
+    await CardCache.save(snapshot(['One', 'Two', 'Three']));
+    await start(tester);
+    final cards = find.byType(EssentielCardWidget);
+    final picked = tester.widgetList<EssentielCardWidget>(cards).last;
+    final question = picked.cardData!.question!;
+
+    // The others are removed while the list is still scrolling to the card
+    server.online = true;
+    server.cards = snapshot([question]);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.tap(cards.last);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await wait(tester, const Duration(seconds: 2));
+
+    expect(find.text(question), findsOneWidget);
   });
 
   gameTest('an update leaves the open card open', (tester, server) async {

@@ -9,7 +9,7 @@ class Deck<T> {
 
 /// Brings the deck on screen up to date without disturbing the players: cards
 /// keep their order, new ones are slipped in at random, and the selected card
-/// stays where it is (unless it was removed).
+/// stays selected (unless it was removed), possibly at another index.
 Deck<T> updateDeck<T>(List<T> shown, List<T> fresh,
     {required String Function(T) key, int? selected, Random? random}) {
   final added = <String, List<T>>{};
@@ -33,11 +33,5 @@ Deck<T> updateDeck<T>(List<T> shown, List<T> fresh,
     cards.insert(position, card);
   }
 
-  if (newSelected != null && selected! < cards.length) {
-    final card = cards[selected];
-    cards[selected] = cards[newSelected];
-    cards[newSelected] = card;
-    newSelected = selected;
-  }
   return Deck(cards, newSelected);
 }

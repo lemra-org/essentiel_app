@@ -8,6 +8,8 @@ const CATEGORY_FILTER_PREF_KEY = "categories_selected";
 class CategoryStore {
   static final Map<String, QuestionCategory> _cache = LinkedHashMap();
 
+  static void clear() => _cache.clear();
+
   static QuestionCategory put(String name, QuestionCategory category) {
     _cache[name] = category;
     return category;

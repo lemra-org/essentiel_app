@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:essentiel/resources/layout.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -9,8 +10,8 @@ Future<Null> showAppAboutDialog(BuildContext context) async {
   final currentYear = DateTime.now().year;
   final copyrightYears = currentYear > 2020 ? '2020-$currentYear' : '2020';
 
-  // For web, use a custom dialog with larger text
-  if (kIsWeb) {
+  // On big web screens, use a custom dialog with larger text
+  if (context.largeSizes) {
     showDialog(
       context: context,
       builder: (BuildContext context) {
@@ -57,7 +58,7 @@ Future<Null> showAppAboutDialog(BuildContext context) async {
       },
     );
   } else {
-    // For mobile, use the standard showAboutDialog
+    // On phones, use the standard showAboutDialog
     showAboutDialog(
       context: context,
       applicationVersion: packageInfo.version,
@@ -69,7 +70,7 @@ Future<Null> showAppAboutDialog(BuildContext context) async {
           padding: EdgeInsets.only(top: 24.0),
           child: Text(
             'Application pour les groupes de partage Essentiel'
-                '\n\nDisponible sur mobile (${_getPlatformDescription()}).',
+                '\n\nDisponible sur ${kIsWeb ? 'web' : 'mobile'} (${_getPlatformDescription()}).',
             style: TextStyle(fontSize: 14.0),
           ),
         ),

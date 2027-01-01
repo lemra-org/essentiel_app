@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'assets/**'
       - 'lib/**'
       - 'web/**'
       - 'pubspec.yaml'
@@ -16,6 +17,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'assets/**'
       - 'lib/**'
       - 'web/**'
       - 'pubspec.yaml'

@@ -107,6 +107,37 @@ void main() {
     expect(open(tester), first);
   });
 
+  gameTest('the start card can be swiped, and so can the space around', phone, (
+    tester,
+  ) async {
+    await tester.drag(find.byType(CardPile), const Offset(-200, 0));
+    await tester.pumpAndSettle();
+    final first = open(tester);
+
+    // From the edge of the screen, beside the card
+    final card = tester.getCenter(find.byType(PlayCard));
+    await tester.dragFrom(Offset(8, card.dy), const Offset(-200, 0));
+    await tester.pumpAndSettle();
+    expect(open(tester), isNot(first));
+  });
+
+  gameTest('cards can be swiped while reading in large type', phone, (
+    tester,
+  ) async {
+    await tap(tester, find.text('Tirer une carte'));
+    final first = open(tester);
+    await tap(tester, find.byTooltip('Lire en grand'));
+
+    await tester.drag(find.byType(ReadingView), const Offset(-200, 0));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReadingView), findsOneWidget);
+    expect(find.text(first), findsNothing);
+
+    await tester.drag(find.byType(ReadingView), const Offset(200, 0));
+    await tester.pumpAndSettle();
+    expect(open(tester), first);
+  });
+
   gameTest('a question can be read in large type', phone, (tester) async {
     await tap(tester, find.text('Tirer une carte'));
     await tap(tester, find.byTooltip('Lire en grand'));

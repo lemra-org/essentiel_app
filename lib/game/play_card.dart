@@ -138,40 +138,19 @@ double questionSize(String question, {required List<double> sizes}) =>
     ? sizes[0]
     : (question.length < 110 ? sizes[1] : sizes[2]);
 
-/// The drawn card. Tap for the next one, swipe left or right to move through
-/// the deck.
-class PlayCard extends StatefulWidget {
-  const PlayCard({
-    super.key,
-    required this.card,
-    required this.onNext,
-    required this.onPrevious,
-  });
+/// The drawn card. Tap it for the next one.
+class PlayCard extends StatelessWidget {
+  const PlayCard({super.key, required this.card, required this.onNext});
 
   final EssentielCardData card;
   final VoidCallback onNext;
-  final VoidCallback onPrevious;
-
-  @override
-  State<PlayCard> createState() => _PlayCardState();
-}
-
-class _PlayCardState extends State<PlayCard> {
-  double _dragged = 0;
 
   @override
   Widget build(BuildContext context) {
-    final card = widget.card;
     final color = card.category!.color!;
 
     return GestureDetector(
-      onTap: widget.onNext,
-      onHorizontalDragStart: (_) => _dragged = 0,
-      onHorizontalDragUpdate: (details) => _dragged += details.delta.dx,
-      onHorizontalDragEnd: (_) {
-        if (_dragged.abs() < 45) return;
-        _dragged < 0 ? widget.onNext() : widget.onPrevious();
-      },
+      onTap: onNext,
       child: DecoratedBox(
         decoration: _cardDecoration(Colors.white),
         child: Padding(

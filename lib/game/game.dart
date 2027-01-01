@@ -9,6 +9,7 @@ import 'package:essentiel/game/filter_chips.dart';
 import 'package:essentiel/game/play_card.dart';
 import 'package:essentiel/game/play_deck.dart';
 import 'package:essentiel/game/reading_view.dart';
+import 'package:essentiel/game/swipe.dart';
 import 'package:essentiel/resources/category.dart';
 import 'package:essentiel/resources/layout.dart';
 import 'package:essentiel/resources/palette.dart';
@@ -492,9 +493,13 @@ class GameState extends State<Game> {
               ),
               if (reading)
                 Positioned.fill(
-                  child: ReadingView(
-                    card: current,
-                    onClose: () => setState(() => _reading = false),
+                  child: SwipeArea(
+                    onNext: _next,
+                    onPrevious: _previous,
+                    child: ReadingView(
+                      card: current,
+                      onClose: () => setState(() => _reading = false),
+                    ),
                   ),
                 ),
             ],
@@ -571,7 +576,7 @@ class GameState extends State<Game> {
       face = DealIn(
         key: ValueKey(_deals),
         fromLeft: _dealtBackwards,
-        child: PlayCard(card: current, onNext: _next, onPrevious: _previous),
+        child: PlayCard(card: current, onNext: _next),
       );
     } else if (_deck.isExhausted) {
       face = BlankFace(
@@ -632,7 +637,11 @@ class GameState extends State<Game> {
     return Column(
       children: [
         Expanded(
-          child: CardPile(face: face, maxWidth: large ? 400 : 320),
+          child: SwipeArea(
+            onNext: _next,
+            onPrevious: _previous,
+            child: CardPile(face: face, maxWidth: large ? 400 : 320),
+          ),
         ),
         if (_showHint && current != null && !short)
           const Padding(

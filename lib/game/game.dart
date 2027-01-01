@@ -376,13 +376,30 @@ class GameState extends State<Game> {
       ),
     );
 
-    final filters = <Widget>[
+    final (essentials, others) = groupFilters([
       for (final category in _categoryList)
-        _buildFilter(category.title!, category.color!),
+        _filterFor(category.title!, category.color!),
       if (_categoryList.isNotEmpty) ...[
-        _buildFilter(_forParents, const Color(0xFF8D6E63)),
-        _buildFilter(_forCouples, const Color(0xFFE91E63)),
+        _filterFor(_forParents, const Color(0xFF8D6E63)),
+        _filterFor(_forCouples, const Color(0xFFE91E63)),
       ],
+    ]);
+    // A line across the side column, or upright in the row of a phone
+    final Widget separator = !wide
+        ? const FilterSeparator(width: 4, height: 32)
+        : Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            // As wide as the column on a short screen, so that the next group
+            // starts on a new line
+            child: FilterSeparator(
+              width: short ? double.infinity : 140,
+              height: 4,
+            ),
+          );
+    final filters = <Widget>[
+      for (final filter in essentials) _buildFilter(filter),
+      if (essentials.isNotEmpty && others.isNotEmpty) separator,
+      for (final filter in others) _buildFilter(filter),
     ];
 
     final table = RefreshIndicator(
@@ -509,17 +526,17 @@ class GameState extends State<Game> {
     );
   }
 
-  Widget _buildFilter(String name, Color color) {
-    final selected = _categoryListFilter.contains(name);
-    return FilterToggle(
-      filter: CardFilter(name, color, selected: selected),
-      onPressed: () => _select(
-        selected
-            ? _categoryListFilter.difference({name})
-            : _categoryListFilter.union({name}),
-      ),
-    );
-  }
+  CardFilter _filterFor(String name, Color color) =>
+      CardFilter(name, color, selected: _categoryListFilter.contains(name));
+
+  Widget _buildFilter(CardFilter filter) => FilterToggle(
+    filter: filter,
+    onPressed: () => _select(
+      filter.selected
+          ? _categoryListFilter.difference({filter.name})
+          : _categoryListFilter.union({filter.name}),
+    ),
+  );
 
   Widget _buildMenu() => PopupMenuButton<VoidCallback>(
     tooltip: 'Menu',

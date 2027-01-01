@@ -154,6 +154,7 @@ void main() {
     tester,
   ) async {
     // A category left out still gives the cards for parents, if those are in
+    await tester.ensureVisible(find.widgetWithText(OutlinedButton, 'Vie'));
     await tap(tester, find.widgetWithText(OutlinedButton, 'Vie'));
     expect(state(tester).pool.map((c) => c.question), {
       'Vie parents',

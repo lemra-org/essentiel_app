@@ -1,0 +1,162 @@
+import 'dart:convert';
+
+import 'package:essentiel/env.dart';
+import 'package:essentiel/game/game.dart';
+import 'package:essentiel/game/play_card.dart';
+import 'package:essentiel/game/reading_view.dart';
+import 'package:essentiel/resources/category.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  final client = MockClient(
+    (request) async => http.Response(
+      jsonEncode(
+        request.url.path == '/api/categories'
+            ? {
+                'categories': [
+                  {'name': 'Vie', 'color': '#ff0000'},
+                  {'name': 'Service', 'color': '#62D739'},
+                ],
+              }
+            : {
+                'questions': [
+                  {'question': 'Vie un', 'category': 'Vie'},
+                  {
+                    'question': 'Vie parents',
+                    'category': 'Vie',
+                    'forParents': true,
+                  },
+                  {'question': 'Service un', 'category': 'Service'},
+                ],
+              },
+      ),
+      200,
+    ),
+  );
+
+  void gameTest(
+    String description,
+    Size screen,
+    Future<void> Function(WidgetTester) body,
+  ) {
+    testWidgets(description, (tester) async {
+      for (final channel in ['method', 'accelerometer']) {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          MethodChannel('dev.fluttercommunity.plus/sensors/$channel'),
+          (call) async => null,
+        );
+      }
+      tester.view.physicalSize = screen;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      Env(backendApiUrl: 'http://backend');
+      SharedPreferences.setMockInitialValues({'isFirstLaunch': false});
+      await http.runWithClient(() async {
+        await tester.pumpWidget(const MaterialApp(home: Game()));
+        await tester.pumpAndSettle();
+        await body(tester);
+      }, () => client);
+    });
+  }
+
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
+  String open(WidgetTester tester) =>
+      tester.widget<PlayCard>(find.byType(PlayCard)).card.question!;
+
+  GameState state(WidgetTester tester) =>
+      tester.state<GameState>(find.byType(Game));
+
+  const phone = Size(390, 844);
+
+  gameTest('cards are drawn once each, then shuffled again', phone, (
+    tester,
+  ) async {
+    final seen = <String>{};
+    await tap(tester, find.text('Tirer une carte'));
+    seen.add(open(tester));
+    for (var i = 0; i < 2; i++) {
+      await tap(tester, find.text('Carte suivante'));
+      seen.add(open(tester));
+    }
+    expect(seen, hasLength(3));
+
+    await tap(tester, find.text('Carte suivante'));
+    expect(find.text('Toutes les cartes ont été tirées'), findsOneWidget);
+    await tap(tester, find.text('Mélanger à nouveau'));
+    expect(find.text('3 cartes restantes'), findsOneWidget);
+  });
+
+  gameTest('a card can be swiped away, and back', phone, (tester) async {
+    await tap(tester, find.text('Tirer une carte'));
+    final first = open(tester);
+    await tester.drag(find.byType(PlayCard), const Offset(-200, 0));
+    await tester.pumpAndSettle();
+    expect(open(tester), isNot(first));
+
+    await tester.drag(find.byType(PlayCard), const Offset(200, 0));
+    await tester.pumpAndSettle();
+    expect(open(tester), first);
+  });
+
+  gameTest('a question can be read in large type', phone, (tester) async {
+    await tap(tester, find.text('Tirer une carte'));
+    await tap(tester, find.byTooltip('Lire en grand'));
+    expect(find.byType(ReadingView), findsOneWidget);
+
+    // The back button closes it, not the game
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ReadingView), findsNothing);
+    expect(find.byType(PlayCard), findsOneWidget);
+  });
+
+  gameTest('filters leave cards out, and are remembered', phone, (
+    tester,
+  ) async {
+    // A category left out still gives the cards for parents, if those are in
+    await tap(tester, find.widgetWithText(OutlinedButton, 'Vie'));
+    expect(state(tester).pool.map((c) => c.question), {
+      'Vie parents',
+      'Service un',
+    });
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getStringList(CATEGORY_FILTER_PREF_KEY),
+      unorderedEquals(['Service', 'Parents', 'Couples']),
+    );
+  });
+
+  gameTest('there is always a card left to draw', const Size(1280, 800), (
+    tester,
+  ) async {
+    for (final name in ['Vie', 'Parents', 'Couples', 'Service']) {
+      await tap(tester, find.widgetWithText(OutlinedButton, name));
+    }
+    expect(state(tester).pool.map((c) => c.question), ['Service un']);
+  });
+
+  // Overflows fail the test
+  for (final screen in const [
+    Size(320, 568),
+    Size(390, 844),
+    Size(844, 390),
+    Size(667, 320),
+    Size(1024, 768),
+    Size(1920, 1080),
+  ]) {
+    gameTest('everything fits a $screen screen', screen, (tester) async {
+      await tap(tester, find.text('Tirer une carte'));
+      await tap(tester, find.byTooltip('Lire en grand'));
+    });
+  }
+}

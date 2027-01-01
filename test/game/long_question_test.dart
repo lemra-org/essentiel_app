@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:essentiel/env.dart';
 import 'package:essentiel/game/game.dart';
+import 'package:essentiel/game/play_card.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,12 +11,14 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('a long question can be scrolled, and shows that it can',
-      (tester) async {
+  testWidgets('a long question can be scrolled, and shows that it can', (
+    tester,
+  ) async {
     for (final channel in ['method', 'accelerometer']) {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          MethodChannel('dev.fluttercommunity.plus/sensors/$channel'),
-          (call) async => null);
+        MethodChannel('dev.fluttercommunity.plus/sensors/$channel'),
+        (call) async => null,
+      );
     }
     // A phone tall enough for the game, with a question that cannot fit
     tester.view.physicalSize = const Size(600, 900);
@@ -28,18 +31,21 @@ void main() {
     final client = MockClient((request) async {
       requests++;
       return http.Response(
-          jsonEncode(request.url.path == '/api/categories'
+        jsonEncode(
+          request.url.path == '/api/categories'
               ? {
                   'categories': [
-                    {'name': 'Vie', 'color': '#ff0000'}
-                  ]
+                    {'name': 'Vie', 'color': '#ff0000'},
+                  ],
                 }
               : {
                   'questions': [
-                    {'question': question, 'category': 'Vie'}
-                  ]
-                }),
-          200);
+                    {'question': question, 'category': 'Vie'},
+                  ],
+                },
+        ),
+        200,
+      );
     });
     Future<void> settle() async {
       for (var i = 0; i < 40; i++) {
@@ -50,19 +56,33 @@ void main() {
     await http.runWithClient(() async {
       await tester.pumpWidget(MaterialApp(home: Game()));
       await settle();
-      await tester.tap(find.byType(EssentielCardWidget));
+      await tester.tap(find.text('Tirer une carte'));
       await settle();
 
-      expect(tester.widget<Scrollbar>(find.byType(Scrollbar)).thumbVisibility,
-          true);
+      expect(
+        tester.widget<Scrollbar>(find.byType(Scrollbar)).thumbVisibility,
+        true,
+      );
       final position = tester
-          .state<ScrollableState>(find.ancestor(
-              of: find.text(question), matching: find.byType(Scrollable)))
+          // The closest one: the whole table scrolls too, to pull to refresh
+          .state<ScrollableState>(
+            find
+                .ancestor(
+                  of: find.text(question),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
           .position;
       expect(position.maxScrollExtent, greaterThan(0));
 
       // Drag from the visible part: the middle of the text is off the card
-      final card = tester.getCenter(find.byType(SingleChildScrollView));
+      final card = tester.getCenter(
+        find.descendant(
+          of: find.byType(PlayCard),
+          matching: find.byType(SingleChildScrollView),
+        ),
+      );
       await tester.dragFrom(card, const Offset(0, -200));
       await settle();
       expect(position.pixels, greaterThan(0));

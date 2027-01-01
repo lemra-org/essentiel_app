@@ -33,11 +33,11 @@ flutter build apk --release -t lib/environments/prod.dart
 flutter build appbundle --release -t lib/environments/prod.dart
 ```
 
-Flutter version is managed via asdf (see `.tool-versions`).
+Flutter version is pinned in `.tool-versions` (also in the `Dockerfile`). Widgets come from `package:material_ui`, not `package:flutter/material.dart`.
 
 ## Architecture
 
-This is a Flutter quiz/card game app for Essentiel sharing groups. Cards come from a **Google Sheets spreadsheet**, served by the Go backend in `backend-api/`, and are displayed as a horizontally scrollable list.
+This is a Flutter quiz/card game app for Essentiel sharing groups. Cards come from a **Google Sheets spreadsheet**, served by the Go backend in `backend-api/`, and are drawn one at a time from a deck.
 
 ### Environment System
 
@@ -55,17 +55,16 @@ The active environment is passed to `main()` and stored in `lib/env.dart` as a g
 1. App starts with an environment config (backend API URL)
 2. `Game` widget (in `lib/game/`) fetches data from the backend API in `initState`
 3. The backend reads two sheets: "Categories" and "Questions"
-4. Cards are rendered, filtered by category, and stored preferences are persisted via `shared_preferences`
+4. Cards are drawn, filtered by category, and stored preferences are persisted via `shared_preferences`
 5. If the backend does not answer, the app shows the last list it saved, or else `assets/data/cards.json`, and keeps retrying in the background. Run `tool/update_bundled_cards.sh` before a release to refresh that file.
 
 Flutter no longer generates a service worker: `web/offline_worker.js` is what lets the web app open offline. Web release builds pass `--no-web-resources-cdn` so that the rendering engine is served by the app and saved with it.
 
 ### Key Directories
 
-- `lib/game/` — Core game UI: card display, category selector, main game screen
+- `lib/game/` — Core game UI: main screen (`game.dart`), drawn cards and no repeats (`play_deck.dart`), card and pile (`play_card.dart`), filter chips, reading view
 - `lib/environments/` — Environment entry points (dev/prod)
-- `lib/resources/` — Data models: `Category`, color definitions
-- `lib/widgets/` — Animated background (`Background`, `Wave`)
+- `lib/resources/` — `Category` model, colours shared with the landing page (`palette.dart`)
 - `lib/about.dart` — About screen
 - `lib/utils.dart` — Shared utilities
 
@@ -76,7 +75,7 @@ The keystore config is loaded from `~/.droid/essentiel.keystore.properties` (loc
 ### CI/CD
 
 - **`.github/workflows/build.yml`** — Runs on push/PR: dependency check, tests, Android debug build + analyze
-- **`.github/workflows/release.yml`** — Runs on GitHub Release: builds signed APK + AAB, uploads to GitHub Release and Google Play Store (`lemrapp.essentiel`)
+- **`.github/workflows/release.yml`** — Runs on GitHub Release: builds signed APK + AAB and uploads them to the GitHub Release (the Google Play upload is disabled)
 - iOS builds are disabled (`if: false`) in both workflows
 
 <!-- SPECKIT START -->

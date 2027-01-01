@@ -404,7 +404,10 @@ class GameState extends State<Game> {
         if (!didPop) setState(() => _reading = false);
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.dark,
+        value: SystemUiOverlayStyle.dark.copyWith(
+          systemNavigationBarColor: reading ? Colors.white : paper,
+          systemNavigationBarIconBrightness: Brightness.dark,
+        ),
         child: Scaffold(
           backgroundColor: paper,
           body: Stack(

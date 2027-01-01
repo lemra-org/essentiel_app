@@ -10,10 +10,10 @@ Deploy the existing Flutter mobile app as a web application accessible via GitHu
 
 ## Technical Context
 
-**Language/Version**: Dart 3.4.4 (Flutter 3.22.3-stable)
+**Language/Version**: Dart 3.14.4 (Flutter 3.50.4-stable)
 
 **Primary Dependencies**: 
-- Flutter Web SDK (included with Flutter 3.22.3)
+- Flutter Web SDK (included with Flutter 3.50.4)
 - Existing Flutter dependencies (google_fonts, flip_card, gsheets, etc.)
 - GitHub Pages for hosting
 

@@ -1,7 +1,7 @@
 import 'package:essentiel/env.dart';
 import 'package:essentiel/environments/dev.dart';
 import 'package:essentiel/game/game.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 void main() => Dev().init();

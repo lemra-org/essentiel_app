@@ -35,17 +35,23 @@
   <meta name="theme-color" content="#009688">
 
   <script>
-    // The value below is injected by flutter build, do not touch.
-    const serviceWorkerVersion = null;
-  </script>
-  <script>
-    // Flutter's service worker only saves the start page when a request for it
-    // goes through the worker, which is not there yet on a first visit: without
-    // this, the app cannot open offline until it has been visited twice.
+    // Offline support, see offline_worker.js
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.addEventListener('controllerchange', function () {
-        fetch('./').catch(function () {});
+      // Hands the worker everything loaded so far, so that one visit is enough
+      // to open the app offline
+      var keep = function () {
+        navigator.serviceWorker.ready.then(function (registration) {
+          var loaded = performance.getEntriesByType('resource')
+              .map(function (entry) { return entry.name; });
+          registration.active.postMessage(
+              { type: 'keep', urls: [new URL('./', document.baseURI).href].concat(loaded) });
+        });
+      };
+      window.addEventListener('flutter-first-frame', function () {
+        keep();
+        setTimeout(keep, 5000);
       });
+      navigator.serviceWorker.register('offline_worker.js');
     }
   </script>
   <!-- This script adds the flutter initialization JS code -->

@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:simple_animations/simple_animations.dart';
 
 class AnimatedWave extends StatelessWidget {
@@ -25,11 +25,11 @@ class AnimatedWave extends StatelessWidget {
           //         foregroundPainter: CurvePainter(value + offset!),
           //       );
           //     }),
-          child: LoopAnimation<double>(
+          child: LoopAnimationBuilder<double>(
             duration: Duration(milliseconds: (5000 / speed!).round()),
             tween: Tween(begin: 0.0, end: 2 * pi),
             // child: child,
-            builder: (BuildContext context, child, value) => CustomPaint(
+            builder: (BuildContext context, value, child) => CustomPaint(
               foregroundPainter: CurvePainter(value + offset!),
             ),
           ));

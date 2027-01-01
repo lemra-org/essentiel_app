@@ -93,7 +93,7 @@ def getVersionCodeAndName = {
 
 android {
     namespace "lemrapp.essentiel"
-    compileSdkVersion 35
+    compileSdkVersion flutter.compileSdkVersion
 
     sourceSets {
         main.java.srcDirs += 'src/main/kotlin'
@@ -106,6 +106,13 @@ android {
 
     kotlinOptions {
         jvmTarget = '1.8'
+    }
+
+    // Keeps the APK offered for direct download small (22 MB instead of 53 MB)
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging true
+        }
     }
 
     lintOptions {

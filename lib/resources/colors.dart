@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 //View Fraternelle
 const yellow = const Color(0xFFF7B900);

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:essentiel/resources/layout.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 Future<Null> showAppAboutDialog(BuildContext context) async {

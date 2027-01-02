@@ -1,9 +1,8 @@
 import 'package:essentiel/env.dart';
 import 'package:essentiel/environments/dev.dart';
 import 'package:essentiel/game/game.dart';
-import 'package:essentiel/resources/palette.dart';
+import 'package:essentiel/theme.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 void main() => Dev().init();
 
@@ -15,26 +14,16 @@ class MyApp extends StatelessWidget {
   // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Essentiel',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: ink).copyWith(
-          primary: ink,
-          onPrimary: paper,
-          surface: paper,
-          onSurface: ink,
-        ),
-        scaffoldBackgroundColor: paper,
-        visualDensity: VisualDensity.adaptivePlatformDensity,
-        textTheme: GoogleFonts.chilankaTextTheme().apply(
-          bodyColor: ink,
-          displayColor: ink,
-        ),
-        // Buttons and menus use the handwritten font too
-        fontFamily: GoogleFonts.chilanka().fontFamily,
+    return ValueListenableBuilder(
+      valueListenable: themeMode,
+      builder: (context, mode, _) => MaterialApp(
+        title: 'Essentiel',
+        debugShowCheckedModeBanner: false,
+        theme: appTheme(Brightness.light),
+        darkTheme: appTheme(Brightness.dark),
+        themeMode: mode,
+        home: const Game(),
       ),
-      home: const Game(),
     );
   }
 }

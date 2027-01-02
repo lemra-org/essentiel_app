@@ -4,6 +4,8 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:essentiel/about.dart';
 import 'package:essentiel/env.dart';
+import 'package:essentiel/theme.dart';
+import 'package:essentiel/preferences.dart';
 import 'package:essentiel/game/cards.dart';
 import 'package:essentiel/game/filter_chips.dart';
 import 'package:essentiel/game/play_card.dart';
@@ -176,7 +178,8 @@ class GameState extends State<Game> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
+        // The theme's own text colour is dark on a dark theme
+        content: Text(message, style: const TextStyle(color: Colors.white)),
         backgroundColor: color,
         duration: const Duration(seconds: 4),
       ),
@@ -356,13 +359,18 @@ class GameState extends State<Game> {
               .firstOrNull;
     final reading = _reading && current != null;
     final tint = current?.category!.color!.withValues(alpha: 0.18);
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    final background = scheme.surface;
+    // The system bars' icons must contrast with the app
+    final iconBrightness = dark ? Brightness.light : Brightness.dark;
 
     final header = Padding(
       padding: EdgeInsets.fromLTRB(16, short ? 2 : 10, 8, short ? 0 : 4),
       child: Row(
         children: [
           Image.asset(
-            'assets/images/essentiel_logo.svg.png',
+            logoAsset(context),
             filterQuality: FilterQuality.medium,
             height: short ? 34 : (large ? 60 : 48),
             semanticLabel: 'Essentiel',
@@ -403,7 +411,7 @@ class GameState extends State<Game> {
         FilterToggle(
           filter: CardFilter(
             'Tout',
-            ink,
+            dark ? inkOnBlack : ink,
             selected: _categoryListFilter.containsAll(_everything),
           ),
           onPressed: () => _select(_everything),
@@ -433,12 +441,15 @@ class GameState extends State<Game> {
         if (!didPop) setState(() => _reading = false);
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.dark.copyWith(
-          systemNavigationBarColor: reading ? Colors.white : paper,
-          systemNavigationBarIconBrightness: Brightness.dark,
-        ),
+        value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+            .copyWith(
+              systemNavigationBarColor: reading
+                  ? scheme.surfaceContainerLowest
+                  : background,
+              systemNavigationBarIconBrightness: iconBrightness,
+            ),
         child: Scaffold(
-          backgroundColor: paper,
+          backgroundColor: background,
           body: Stack(
             children: [
               Positioned.fill(
@@ -446,8 +457,8 @@ class GameState extends State<Game> {
                   decoration: BoxDecoration(
                     gradient: RadialGradient(
                       colors: [
-                        tint ?? paper.withValues(alpha: 0),
-                        paper.withValues(alpha: 0),
+                        tint ?? background.withValues(alpha: 0),
+                        background.withValues(alpha: 0),
                       ],
                       radius: 0.9,
                     ),
@@ -549,8 +560,8 @@ class GameState extends State<Game> {
 
   Widget _buildMenu() => PopupMenuButton<VoidCallback>(
     tooltip: 'Menu',
-    icon: const Icon(Icons.menu, color: ink),
-    color: Colors.white,
+    icon: Icon(Icons.menu, color: Theme.of(context).colorScheme.onSurface),
+    color: Theme.of(context).colorScheme.surfaceContainerLowest,
     onSelected: (action) => action(),
     itemBuilder: (context) => [
       PopupMenuItem(
@@ -562,6 +573,10 @@ class GameState extends State<Game> {
           value: () => _select(_everything),
           child: const Text('Tout sélectionner'),
         ),
+      PopupMenuItem(
+        value: () => showPreferencesDialog(context),
+        child: const Text('Préférences'),
+      ),
       PopupMenuItem(
         value: () => showAppAboutDialog(context),
         child: const Text('À propos'),
@@ -581,7 +596,7 @@ class GameState extends State<Game> {
       );
     }
     if (_rawCardsData == null || _isRefreshing) {
-      return const Center(child: CircularProgressIndicator(color: ink));
+      return const Center(child: CircularProgressIndicator());
     }
     if (_rawCardsData!.isEmpty) {
       return const _Notice(
@@ -626,7 +641,7 @@ class GameState extends State<Game> {
           FractionallySizedBox(
             widthFactor: 0.75,
             child: Image.asset(
-              'assets/images/essentiel_logo.svg.png',
+              logoAsset(context),
               filterQuality: FilterQuality.medium,
             ),
           ),
@@ -636,7 +651,11 @@ class GameState extends State<Game> {
                 ? 'Touchez pour tirer une carte'
                 : 'Touchez pour tirer une carte,\nou secouez votre téléphone',
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 18, color: muted, height: 1.5),
+            style: TextStyle(
+              fontSize: 18,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              height: 1.5,
+            ),
           ),
         ],
       );
@@ -650,7 +669,10 @@ class GameState extends State<Game> {
       children: [
         Text(
           left > 1 ? '$left cartes restantes' : '$left carte restante',
-          style: const TextStyle(fontSize: 15, color: muted),
+          style: TextStyle(
+            fontSize: 15,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
         TextButton.icon(
           onPressed: _shuffle,
@@ -670,12 +692,15 @@ class GameState extends State<Game> {
           ),
         ),
         if (_showHint && current != null && !short)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 8, left: 16, right: 16),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8, left: 16, right: 16),
             child: Text(
               'Glissez la carte pour avancer ou revenir',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 15, color: muted),
+              style: TextStyle(
+                fontSize: 15,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         Padding(
@@ -753,20 +778,25 @@ class _RoundButton extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) => IconButton.outlined(
-    icon: Icon(icon, size: 28),
-    tooltip: tooltip,
-    onPressed: onPressed,
-    style: IconButton.styleFrom(
-      fixedSize: const Size(52, 52),
-      backgroundColor: Colors.white,
-      foregroundColor: ink,
-      side: BorderSide(
-        color: ink.withValues(alpha: onPressed == null ? 0.3 : 1),
-        width: 2,
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return IconButton.outlined(
+      icon: Icon(icon, size: 28),
+      tooltip: tooltip,
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        fixedSize: const Size(52, 52),
+        backgroundColor: scheme.surfaceContainerLowest,
+        foregroundColor: scheme.onSurface,
+        side: BorderSide(
+          color: scheme.onSurface.withValues(
+            alpha: onPressed == null ? 0.3 : 1,
+          ),
+          width: 2,
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// A message in place of the cards

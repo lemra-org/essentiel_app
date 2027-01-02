@@ -32,7 +32,14 @@
 
   <title>Essentiel - Questions pour Partages</title>
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#fffaf2">
+  <meta name="theme-color" content="#fffaf2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+
+  <!-- The background while the app loads, as the device's theme has it -->
+  <style>
+    body { background: #fffaf2; }
+    @media (prefers-color-scheme: dark) { body { background: #000; } }
+  </style>
 
   <script>
     // Offline support, see offline_worker.js
